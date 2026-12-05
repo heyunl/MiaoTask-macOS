@@ -1,0 +1,81 @@
+{
+  "device_serial": "fd0086b5",
+  "device_model": "",
+  "screen_size": [
+    1080,
+    2340
+  ],
+  "saved_at": "2026-12-05T19:29:10+08:00",
+  "entries": {
+    "buy_bar": {
+      "point": [
+        746,
+        2208
+      ],
+      "source": "agree",
+      "detail": "2 路定位一致 (<= 45px)",
+      "updated_at": "2026-12-05T18:40:03+08:00",
+      "signature": "buy_bar:立即预订|立即购买|选座购买|选座购票|预约抢票|即将开抢|缺货登记#",
+      "screen_size": [
+        1080,
+        2340
+      ]
+    },
+    "session": {
+      "point": [
+        311,
+        621
+      ],
+      "source": "single",
+      "detail": "仅 ocr 定位命中",
+      "updated_at": "2026-12-05T18:51:34+08:00",
+      "signature": "session:星期六#",
+      "screen_size": [
+        1080,
+        2340
+      ]
+    },
+    "price": {
+      "point": [
+        491,
+        1229
+      ],
+      "source": "single",
+      "detail": "仅 ocr 定位命中",
+      "updated_at": "2026-12-05T18:39:07+08:00",
+      "signature": "price:二楼VIP#",
+      "screen_size": [
+        1080,
+        2340
+      ]
+    },
+    "submit": {
+      "point": [
+        910,
+        2214
+      ],
+      "source": "conflict",
+      "detail": "多源定位偏差 > 45px {'native': (910, 2214), 'ocr': (846, 2214)}，按优先级采用 native",
+      "updated_at": "2026-12-05T18:51:36+08:00",
+      "signature": "submit:立即提交|提交订单|确认并支付#",
+      "screen_size": [
+        1080,
+        2340
+      ]
+    },
+    "confirm": {
+      "point": [
+        299,
+        2210
+      ],
+      "source": "native_live",
+      "detail": "实时 XML 核定",
+      "updated_at": "2026-12-05T18:51:34+08:00",
+      "signature": "confirm:一键下单|确定|立即购买|确认#",
+      "screen_size": [
+        1080,
+        2340
+      ]
+    }
+  }
+}

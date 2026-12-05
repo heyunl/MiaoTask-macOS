@@ -359,6 +359,33 @@ class DamaiCoreTests(unittest.TestCase):
             profiles.delete_profile('profile-2')
             self.assertEqual([p['id'] for p in profiles.list_profiles()], ['profile-1'])
 
+    def test_bundled_device_profile_seeds_into_runtime_once_and_matches_serial(self):
+        from backend.app.damai.utils import profiles
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'MIAO_DATA_DIR': tmp}):
+            bundled = Path(tmp) / 'bundled'
+            bundled.mkdir()
+            (bundled / 'SYNTH-USBA.json').write_text(json.dumps({
+                'device_serial': 'SYNTH-USBA',
+                'device_model': 'Pixel A',
+                'screen_size': [1080, 2340],
+                'saved_at': '2026-01-01T00:00:00+08:00',
+                'entries': {'buy_bar': {'point': [746, 2208], 'screen_size': [1080, 2340]}},
+            }), encoding='utf-8')
+            with patch.object(profiles, 'BUNDLED_DIR', bundled):
+                device_a = Mock(identity_serial='SYNTH-USBA', serial='SYNTH-USBA')
+                self.assertEqual(profiles.seed_bundled(device_a), 'profile-1')
+                # 已播种过同设备内置档案 → 不重复
+                self.assertIsNone(profiles.seed_bundled(device_a))
+                # 其他设备序列号不匹配 → 不播种
+                device_b = Mock(identity_serial='SYNTH-USBB', serial='SYNTH-USBB')
+                self.assertIsNone(profiles.seed_bundled(device_b))
+
+            listing = profiles.list_profiles()
+            self.assertEqual(len(listing), 1)
+            self.assertEqual(listing[0]['device_serial'], 'SYNTH-USBA')
+            self.assertEqual(profiles.load_profile('profile-1')['buy_bar']['point'], [746, 2208])
+
     def test_step_by_step_live_sku_calibration_taps_session_to_reveal_prices(self):
         img = Image.new('RGB', (1080, 2400), (255, 255, 255))
         taps: list[tuple[int, int]] = []

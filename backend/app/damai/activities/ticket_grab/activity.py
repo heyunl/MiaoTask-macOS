@@ -44,6 +44,7 @@ class DamaiTicketActivity(Activity):
         cache = CoordCache(cache_path_for_device(device))
         target_map = targets.build(cfg)
         has_key = has_activity_secret('damai', 'llm_api_key') or bool(os.environ.get('ANTHROPIC_API_KEY'))
+        profiles.seed_bundled(device)
         return {
             'damai': True,
             'cache_file': cache.path.name,

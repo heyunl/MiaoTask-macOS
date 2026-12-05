@@ -13,10 +13,63 @@ if TYPE_CHECKING:
     from backend.app.damai.utils.locators.cached import CoordCache
 
 PROFILE_ID_RE = re.compile(r'profile-\d{1,6}')
+_SAFE_SERIAL_RE = re.compile(r'[^A-Za-z0-9_.-]+')
+# Repo-bundled per-device profiles: configs/damai/<serial>.json survive re-clones.
+BUNDLED_DIR = Path(__file__).resolve().parents[4] / 'configs' / 'damai'
 
 
 def profiles_dir() -> Path:
     return data_dir() / 'damai' / 'profiles'
+
+
+def seed_bundled(device) -> str | None:
+    """Copy the repo-bundled profile for this device serial into runtime profiles once.
+
+    Returns the new profile id, or None when no bundled file matches or it was already seeded.
+    """
+    serial = str(getattr(device, 'identity_serial', None) or getattr(device, 'serial', None) or '').strip()
+    if not serial:
+        return None
+    safe = _SAFE_SERIAL_RE.sub('_', serial) or 'default'
+    path = BUNDLED_DIR / f'{safe}.json'
+    if not path.is_file():
+        return None
+    directory = profiles_dir()
+    if directory.is_dir():
+        for existing in sorted(directory.glob('profile-*.json')):
+            if not PROFILE_ID_RE.fullmatch(existing.stem):
+                continue
+            try:
+                other = json.loads(existing.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                continue
+            if isinstance(other, dict) and other.get('bundled_key') == safe:
+                return None
+    try:
+        raw = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    entries = raw.get('entries') if isinstance(raw, dict) else None
+    if not isinstance(entries, dict) or not entries:
+        return None
+    index = _next_index()
+    profile_id = f'profile-{index}'
+    record = {
+        'id': profile_id,
+        'label': f'设备坐标信息-{index}',
+        'device_serial': str(raw.get('device_serial') or serial),
+        'device_model': str(raw.get('device_model') or ''),
+        'screen_size': raw.get('screen_size') if isinstance(raw.get('screen_size'), list) else None,
+        'saved_at': str(raw.get('saved_at') or ''),
+        'bundled_key': safe,
+        'entries': entries,
+    }
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f'{profile_id}.json'
+    tmp = target.with_suffix('.json.tmp')
+    tmp.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf-8')
+    tmp.replace(target)
+    return profile_id
 
 
 def _profile_path(profile_id: str) -> Path:
