@@ -1,0 +1,34 @@
+{
+  "servers": [
+    {
+      "id": "damai",
+      "label": "大麦服务器",
+      "url": "https://mtop.damai.cn/gw/mtop.common.getTimestamp/",
+      "field": [
+        "data",
+        "t"
+      ],
+      "unit": "ms"
+    },
+    {
+      "id": "taobao",
+      "label": "淘宝服务器",
+      "url": "https://api.m.taobao.com/rest/api3.do?api=mtop.common.getTimestamp",
+      "field": [
+        "data",
+        "t"
+      ],
+      "unit": "ms"
+    },
+    {
+      "id": "bilibili",
+      "label": "bilibili 服务器",
+      "url": "https://api.bilibili.com/x/report/click/now",
+      "field": [
+        "data",
+        "now"
+      ],
+      "unit": "s"
+    }
+  ]
+}

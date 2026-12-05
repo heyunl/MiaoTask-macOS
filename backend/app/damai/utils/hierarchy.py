@@ -34,6 +34,9 @@ ID_VIEWER_NAME = 'cn.damai:id/text_name'
 ID_SEAT_CONTAINER = 'cn.damai:id/seat_view_container'
 ID_SEAT_CONFIRM = 'cn.damai:id/seat_confirm_order'
 
+QUICK_ORDER_LABELS = ('一键下单',)
+QUICK_CONFIRM_LABELS = ('确定', '立即购买', '确认')
+SEAT_ENTRY_LABELS = ('去选座',)
 BUY_BAR_LABELS = ('立即预订', '立即购买', '选座购买', '选座购票', '预约抢票', '即将开抢', '缺货登记')
 SOLD_OUT_WORDS = ('缺货登记', '无票', '已售罄', '售罄', '暂不可售')
 PRICE_WORDS = ('元', '票', '看台', '内场', 'VIP', '套票', '单日', '双日', '早鸟', '正价', '学生')
@@ -310,3 +313,20 @@ def clickable_text_box(
             if chosen_box and chosen_box.center[1] >= min_y:
                 return chosen_box
     return None
+
+
+def seat_entry_boxes(root: ET.Element | None, screen_height: int = 0) -> list[Box]:
+    """Boxes of SKU「去选座」entries that quick-order mode must never tap."""
+    boxes = [
+        first_box(root, ID_SEAT_MAP),
+        clickable_text_box(root, SEAT_ENTRY_LABELS, min_top_ratio=0.75, screen_height=screen_height),
+    ]
+    return [box for box in boxes if box is not None]
+
+
+def has_quick_order_button(root: ET.Element | None, screen_height: int = 0) -> bool:
+    """True when the live-sale「一键下单」control is already rendered."""
+    return bool(
+        first_box(root, ID_QUICK_ORDER)
+        or clickable_text_box(root, QUICK_ORDER_LABELS, min_top_ratio=0.75, screen_height=screen_height)
+    )

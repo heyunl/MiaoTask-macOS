@@ -859,6 +859,19 @@ def make_handler(controller, token):
             if path == '/api/workspaces' and hasattr(root, 'summaries'):
                 self.reply(200, dict(devices=root.summaries()))
                 return
+            if path == '/api/server_time':
+                from backend.core.service import time_sync
+                server = parse_qs(urlsplit(self.path).query).get('server', [None])[0]
+                if not server:
+                    self.reply(200, dict(servers=[item.to_dict() for item in time_sync.TIME_SERVERS]))
+                    return
+                try:
+                    self.reply(200, time_sync.sync_time(server))
+                except ValueError as exc:
+                    self.reply(400, {'error': str(exc)})
+                except RuntimeError as exc:
+                    self.reply(502, {'error': str(exc)})
+                return
             try:
                 controller = root.resolve(parse_qs(urlsplit(self.path).query).get('device', [None])[0]) if hasattr(root, 'resolve') else root
             except ValueError as exc:

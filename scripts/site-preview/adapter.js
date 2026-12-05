@@ -16,6 +16,7 @@
   const rows=()=>[...workspaces.values()].map(w=>({id:w.workspace_id,label:w.workspace_label,connected:true,status:'ready',busy:false,stats:{completed:0},message:'浏览器演示设备，无实际连接'}));
   function snapshot(w){const app=catalog.find(a=>a.id===w.app)||catalog[0];const instance=app.id+':demo';return {...clone(w),catalog:catalog.map(a=>({...a,activities:a.activities.filter(t=>installed.has(a.id+'/'+t.id))})),version,token:'demo-only',workspaces:rows(),app_instances:[{id:instance,label:app.label+' · 演示实例',package:app.package,user_id:0}],selected_instance:instance,package:app.package,task_scope:'demo:'+w.workspace_id,device:{serial:'demo-device',type:'uiautomator2'},message:'在线演示：可体验活动选择、设备管理、设置和任务队列；真实执行请下载桌面版。',phase:'ready',source:'demo',image_sequence:1,image_updated_at:new Date().toISOString(),logs:[{id:1,time:new Date().toISOString(),level:'INFO',message:'演示数据已加载，未连接任何真实设备。'}]};}
   function plugins(){return {catalog:catalog.map(a=>({...a,activities:a.activities.map(t=>({...t,app:a.id,installed:installed.has(a.id+'/'+t.id),version:'demo',revision:'demo',installed_revision:'demo',compatible:true,source:'pages'}))})),installed:[],source_ref:'main',revision:'demo',transport:'pages',activities_dir:'桌面版 exe 旁的 activities/（此处仅演示）',warnings:[]};}
+  const timeServers=[{id:'damai',label:'大麦服务器'},{id:'taobao',label:'淘宝服务器'},{id:'bilibili',label:'bilibili 服务器'}];
   const blocked='在线预览不会连接手机、下载代码或执行任务。请下载桌面版进行真实操作。';
   window.fetch=async(input,options={})=>{
     const url=new URL(typeof input==='string'||input instanceof URL?input:input.url,location.href);
@@ -37,6 +38,7 @@
       else if(/^\/api\/plugins\/(install|restore|uninstall)$/.test(path)){const key=payload.app+'/'+payload.activity;if(path.endsWith('uninstall'))installed.delete(key);else installed.add(key);result={ok:true};}
       else if(path==='/api/inventory')result={devices:[{serial:'demo-usb-device',model:'演示 USB 设备（非真实连接）',type:'uiautomator2',status:'device'}],errors:[],candidates:[]};
       else if(path==='/api/preferences')result={download_proxy:'',ocr_device:'vision',ocr_backend:'vision',ocr_providers:['AppleVision'],apple_silicon:true};
+      else if(path==='/api/server_time'){const servers=timeServers.map(item=>({...item,url:'',precision_ms:item.id==='bilibili'?1000:1}));const id=url.searchParams.get('server');if(!id)result={servers};else{const server=servers.find(item=>item.id===id);if(!server)throw Error('未知时间服务器');const now=Date.now();result={...server,label:server.label+'（演示，使用本机时间）',server:server.id,offset_ms:0,rtt_ms:0,samples:1,synced_at_ms:now,server_ms:now};}}
       else if(!w)throw Error('演示工作区不存在');
       else if(path==='/api/state')result=snapshot(w);
       else if(path==='/api/select_pipeline'){w.activity_plan=payload.activities;const first=payload.activities[0];if(first){w.app=first.app;w.activity=first.activity;}result={ok:true};}

@@ -318,6 +318,21 @@ controller.snapshot()                            # 独立状态副本
 
 主题资源为 [themes.css](../frontend/css/themes.css) 与 [themes.js](../frontend/js/components/themes.js)。语义色变量集中定义背景、表面、文本、强调、成功、危险等角色，支持 `warm/blue/night`；根节点 `data-theme` 在页面解析前从偏好键 `miaotask.theme.v1` 恢复，未知值和存储异常回退 `warm`。外观按钮在 DOM 就绪后绑定原生弹窗，同浏览器 `storage` 事件同步其他标签。主题不保存或修改设备、活动及任务配置。新增界面优先使用已有语义色，保持连接异常和成功的语义与对比。
 
+### 时间校对
+
+实现：[time_sync.py](../backend/core/service/time_sync.py)、[server-clock.js](../frontend/js/components/server-clock.js)。
+
+```python
+TIME_SERVERS = load_servers(path=None)           # 读 config/time_servers.json → TimeServer(id, label, url, field, unit='ms'|'s')；首项为默认
+time_server(server_id=None)                      # 未知 ID 抛 ValueError
+sync_time(server_id=None, samples=3, timeout_s=1.5, *, servers=TIME_SERVERS, fetch=None)
+# → {server, id, label, url, precision_ms, offset_ms, rtt_ms, samples, synced_at_ms, server_ms}
+```
+
+`offset_ms = server_ms - local_ms`，取 RTT 最低一半样本的中位数；秒级接口按秒中点换算并报告 `precision_ms=1000`。全部采样失败抛 `RuntimeError`。新增服务器只需在 [time_servers.json](../backend/core/config/time_servers.json) 追加一项（`field` 为时间戳在 JSON 中的路径，`unit` 为 `ms` 或 `s`），平台名称不写入 core 源码。HTTP 为 `GET /api/server_time[?server=<id>]`，不绑定工作区或活动。
+
+前端公共变量 `window.MiaoClock`：`server/servers/sync`、`now()`（未校对为 `null`）、`format(ms)`、`span(ms)`、`refresh()`、`select(id)`、`subscribe(fn)`（返回取消函数）。所选服务器偏好键 `miaotask.time-server.v1`。其他界面读取服务器时间时复用它，不另发请求；活动后台执行的时钟同步仍由活动自身负责。
+
 ### 本机排行榜
 
 实现：[rankings.py](../backend/core/storage/rankings.py)、[rankings.js](../frontend/js/components/rankings.js)。

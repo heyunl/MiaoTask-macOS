@@ -1,6 +1,7 @@
 """Damai mtop server clock synchronization and interruptible sub-millisecond countdown."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 import json
 import re
@@ -8,40 +9,105 @@ import statistics
 import time
 from typing import Callable
 import urllib.error
+import urllib.parse
 import urllib.request
 
+TAOBAO_TS_URL = 'https://api.m.taobao.com/rest/api3.do?api=mtop.common.getTimestamp'
 MTOP_TS_URL = 'https://mtop.damai.cn/gw/mtop.common.getTimestamp/'
+TS_SOURCES = (TAOBAO_TS_URL, MTOP_TS_URL)
 SELL_RE = re.compile(r'(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})(?::(\d{2}))?')
 REL_SELL_RE = re.compile(r'(今天|明天|后天)\s*(\d{1,2}):(\d{2})(?::(\d{2}))?')
 
 
-def server_offset_ms(samples: int = 5, timeout_s: float = 2.0) -> float:
-    """Return `server_ms - local_ms` using median low-RTT mtop samples."""
+@dataclass(frozen=True)
+class ClockSync:
+    """One mtop timestamp synchronization: `offset_ms = server_ms - local_ms` at `local_ms`."""
+
+    offset_ms: float
+    rtt_ms: float
+    source: str
+    samples: int
+    local_ms: float
+
+    @property
+    def server_ms(self) -> float:
+        return self.local_ms + self.offset_ms
+
+    def to_dict(self) -> dict:
+        return {
+            'offset_ms': round(self.offset_ms, 1),
+            'rtt_ms': round(self.rtt_ms, 1),
+            'source': self.source,
+            'samples': self.samples,
+            'synced_at_ms': int(self.local_ms),
+            'server_ms': int(self.server_ms),
+        }
+
+
+def format_ms(epoch_ms: float) -> str:
+    return datetime.fromtimestamp(epoch_ms / 1000.0).strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]
+
+
+def _fetch_json(url: str, timeout_s: float) -> dict:
+    req = urllib.request.Request(url, headers={'User-Agent': 'MiaoTask/DamaiClock'}, method='GET')
+    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+        return json.loads(resp.read().decode('utf-8', errors='replace'))
+
+
+def _sample(url: str, samples: int, timeout_s: float, fetch, check) -> list[tuple[float, float]]:
     measured: list[tuple[float, float]] = []
-    headers = {'User-Agent': 'MiaoTask/DamaiClock'}
     for _ in range(max(1, samples)):
+        if check is not None:
+            check()
         t0 = time.time() * 1000
         try:
-            req = urllib.request.Request(MTOP_TS_URL, headers=headers, method='GET')
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-                payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+            payload = fetch(url, timeout_s)
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             continue
         t1 = time.time() * 1000
         raw_t = (payload.get('data') or {}).get('t') if isinstance(payload, dict) else None
-        if raw_t is None:
-            continue
         try:
             srv = float(raw_t)
         except (TypeError, ValueError):
             continue
         rtt = t1 - t0
         measured.append((rtt, srv - (t0 + rtt / 2)))
-    if not measured:
-        raise RuntimeError('无法连接大麦时间接口 mtop.damai.cn 进行时钟校准')
-    measured.sort(key=lambda item: item[0])
-    best = [offset for _, offset in measured[: max(1, len(measured) // 2 + 1)]]
-    return float(statistics.median(best))
+    return measured
+
+
+def sync_server_clock(
+    samples: int = 5,
+    timeout_s: float = 2.0,
+    *,
+    sources: tuple[str, ...] = TS_SOURCES,
+    fetch: Callable[[str, float], dict] | None = None,
+    check: Callable[[], None] | None = None,
+) -> ClockSync:
+    """Sync with the first reachable `mtop.common.getTimestamp` source using median low-RTT samples.
+
+    `check` (e.g. `RunControl.check`) runs before every request so a stop interrupts sampling.
+    """
+    fetch = fetch or _fetch_json
+    for url in sources:
+        measured = _sample(url, samples, timeout_s, fetch, check)
+        if not measured:
+            continue
+        measured.sort(key=lambda item: item[0])
+        best = measured[: max(1, len(measured) // 2 + 1)]
+        return ClockSync(
+            offset_ms=float(statistics.median(offset for _, offset in best)),
+            rtt_ms=float(statistics.median(rtt for rtt, _ in best)),
+            source=urllib.parse.urlsplit(url).hostname or url,
+            samples=len(measured),
+            local_ms=time.time() * 1000,
+        )
+    hosts = ' / '.join(urllib.parse.urlsplit(url).hostname or url for url in sources)
+    raise RuntimeError(f'无法连接大麦时间接口（{hosts}）进行时钟校准')
+
+
+def server_offset_ms(samples: int = 5, timeout_s: float = 2.0) -> float:
+    """Return `server_ms - local_ms`; kept for existing callers."""
+    return sync_server_clock(samples, timeout_s).offset_ms
 
 
 def parse_sell_time(text: str, now: datetime | None = None) -> datetime | None:

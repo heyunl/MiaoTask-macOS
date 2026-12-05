@@ -195,6 +195,7 @@ runtime/apps/<app>/activities/<activity>/daily/<date>/<device_hash>/instances/<i
 * `POST /api/task_skip|task_execute` 调整当天队列选择，不启动线程；`task_scope` 变化后旧请求无效。
 * `GET /api/plugins` 返回官方分支的活动目录、源码提交、安装情况、实际 `activities_dir/source_dir` 与操作进度；`POST /api/plugins/install` 提交显式应用/活动 ID 与页面展示的完整 `source_commit`，由全局门控制固定提交安装；卸载提交应用/活动 ID。`POST /api/plugins/open-folder` 使用同样的写请求校验，仅在 macOS 访达打开服务已解析的活动目录，不接受浏览器指定路径。
 * `POST /api/select_pipeline` 保存指定工作区的有序活动列表；`run` 可携带同结构 `activities`，每项必须有有效 `app` 和 `activity` 字符串，未知或空身份拒绝执行。
+* `GET /api/server_time` 返回 `backend/core/config/time_servers.json` 中的服务器列表，`?server=<id>` 读取该服务器时间并返回偏差；不解析工作区、不需要设备或活动，未知服务器 400、全部采样失败 502。
 * `/api/shutdown` 退出整个服务；所有写操作仍校验 Host、Origin 与令牌。工作区 ID 不构成授权凭据。
 
 前端 `device-manager.js` 管理设备标签和批量选择，`api.js` 统一附加设备 ID；任务判断和坐标留在后端。只为当前展示设备提供额外预览；后台任务按自己的观察周期取图。标签切换不新开端口或浏览器页面。旧静态路径保留，所有资源由固定白名单提供（已移除 `wifi-connect.js`）。

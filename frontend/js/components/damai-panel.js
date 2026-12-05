@@ -390,6 +390,42 @@
     }
   }
 
+  function parseSellTime(raw, nowMs) {
+    const text = String(raw || '').trim().replace('T', ' ');
+    let m = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/);
+    if (m) {
+      return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0), +((m[7] || '0').padEnd(3, '0'))).getTime();
+    }
+    m = text.match(/^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/);
+    if (!m) return null;
+    const d = new Date(nowMs);
+    d.setHours(+m[1], +m[2], +(m[3] || 0), +((m[4] || '0').padEnd(3, '0')));
+    return d.getTime();
+  }
+
+  function formatSpan(ms) {
+    const total = Math.max(0, ms) / 1000;
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = (total % 60).toFixed(1);
+    return h ? `${h} 小时 ${m} 分 ${sec} 秒` : (m ? `${m} 分 ${sec} 秒` : `${sec} 秒`);
+  }
+
+  function renderCountdown() {
+    if (!isDamaiVisible()) return;
+    const countdownEl = $('damai-clock-countdown');
+    const clock = window.MiaoClock;
+    const serverNow = clock ? clock.now() : null;
+    const sellMs = serverNow === null ? null : parseSellTime($('damai-sell-time').value, serverNow);
+    const leadMs = Number($('damai-lead-ms').value || 0);
+    if (sellMs !== null && sellMs - leadMs > serverNow) {
+      countdownEl.hidden = false;
+      countdownEl.textContent = `按${clock.sync.label}距定时开售 ${formatSpan(sellMs - serverNow)}（提前 ${leadMs}ms 触发）`;
+    } else {
+      countdownEl.hidden = true;
+    }
+  }
+
   function renderControls() {
     const panel = $('damai-panel');
     const visible = isDamaiVisible();
@@ -424,6 +460,8 @@
       $(id).disabled = busy;
     }
 
+    renderCountdown();
+
     renderCoords(actState);
     renderInspection(actState);
     renderModels(actState);
@@ -447,6 +485,7 @@
   $('damai-calibrate').addEventListener('click', () => runDamaiRequest('calibrate'));
   $('damai-clear-cache').addEventListener('click', () => runDamaiRequest('clear_cache'));
   $('damai-llm-models-btn').addEventListener('click', () => runDamaiRequest('models'));
+  if (typeof setInterval === 'function') setInterval(renderCountdown, 100);
   $('damai-clear-key').addEventListener('click', () => {
     clearStoredKeyRequested = true;
     $('damai-llm-api-key').value = '';

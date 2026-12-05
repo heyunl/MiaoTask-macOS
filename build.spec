@@ -18,6 +18,7 @@ datas = [
     (str(root / 'version.json'), '.'),
     (str(root / 'frontend'), 'frontend'),
     (str(root / 'backend/core/config/defaults.json'), 'backend/core/config'),
+    (str(root / 'backend/core/config/time_servers.json'), 'backend/core/config'),
     (str(policy_path), '.'),
 ]
 datas += application_data(root, include_activities)
