@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from backend.app.damai.utils.config import DamaiConfig
+from backend.app.damai.utils.hierarchy import BUY_BAR_LABELS
 from backend.app.damai.utils.pages import Page
 
 
@@ -39,8 +40,8 @@ def build(cfg: DamaiConfig) -> dict[str, Target]:
         'buy_bar': Target(
             name='buy_bar',
             page=Page.DETAIL,
-            description='底部右侧粉红渐变主购票按钮（立即预订 / 立即购买 / 选座购买）',
-            keywords=('立即预订', '立即购买', '选座购买', '缺货登记'),
+            description='底部右侧粉红渐变主购票按钮（立即预订 / 立即购买 / 选座购票 / 预约抢票 / 即将开抢）',
+            keywords=BUY_BAR_LABELS,
         ),
         'session': Target(
             name='session',

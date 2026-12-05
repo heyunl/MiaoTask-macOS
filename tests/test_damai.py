@@ -204,6 +204,28 @@ class DamaiCoreTests(unittest.TestCase):
         order_snap = make_snap(ORDER_XML, 'cn.damai/.ultron.view.activity.DmOrderActivity')
         self.assertEqual(native.locate(tmap_quick['submit'], order_snap), (843, 2214))
 
+    def test_buy_bar_accepts_presale_and_seat_labels_via_native_and_ocr(self):
+        buy_bar = targets.build(DamaiConfig())['buy_bar']
+        native = NativeLocator()
+        for label in ('预约抢票', '即将开抢', '选座购票'):
+            xml = (
+                "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\">"
+                "<node text=\"\" resource-id=\"\" clickable=\"false\" bounds=\"[0,0][1080,2400]\">"
+                f"<node text=\"{label}\" resource-id=\"\" clickable=\"true\" bounds=\"[600,2150][1040,2270]\" />"
+                "</node></hierarchy>"
+            )
+            snap = make_snap(xml, 'cn.damai/.ProjectDetailActivity')
+            self.assertEqual(native.locate(buy_bar, snap), (820, 2210), label)
+
+            def fake_engine(strip_img, language_correction=False, label=label):
+                poly = ((640, 600), (800, 600), (800, 640), (640, 640))
+                return OCRResult((poly,), (label,), (0.95,), 0.01)
+
+            img = Image.new('RGB', (1080, 700), (255, 255, 255))
+            ocr_snap = Snapshot(xml='', root=None, image=img, width=1080, height=700, activity='')
+            locator = OcrLocator(OcrConfig(enabled=True, min_conf=0.3), engine=fake_engine)
+            self.assertEqual(locator.locate(buy_bar, ocr_snap), (720, 620), label)
+
     def test_ocr_locator_strips_and_snaps_to_row_center(self):
         img = Image.new('RGB', (1080, 1200), (255, 255, 255))
 
@@ -402,6 +424,24 @@ class DamaiCoreTests(unittest.TestCase):
         self.assertEqual(calls[0], ('shell', 'input', 'tap', '300', '2200'))
         xml = transport.dump_xml()
         self.assertIn('trade_project_detail_purchase_status_bar_container_fl', xml)
+
+    def test_transport_dump_prefers_adapter_u2_device_over_adb_fallback(self):
+        calls = []
+
+        def fake_adb(args, timeout=6.0, binary_output=False):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 137, stdout='', stderr='Killed')
+
+        u2 = Mock()
+        u2.dump_hierarchy.return_value = DETAIL_XML
+        dev = Mock(spec=['serial', 'device'])
+        dev.serial = 'SYNTHETICUSB01'
+        dev.device = u2
+        transport = DamaiTransport(dev, adb_runner=fake_adb)
+        xml = transport.dump_xml()
+        self.assertIn('trade_project_detail_purchase_status_bar_container_fl', xml)
+        u2.dump_hierarchy.assert_called_once_with(compressed=False)
+        self.assertEqual(calls, [])
 
 
 class DamaiPanelAndSecretIsolationTests(unittest.TestCase):

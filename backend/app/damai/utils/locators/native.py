@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from backend.app.damai.utils.hierarchy import (
+    BUY_BAR_LABELS,
     ID_BUY_BAR,
     ID_CONFIRM,
     ID_QUICK_ORDER,
@@ -49,7 +50,7 @@ class NativeLocator:
             if box is None:
                 box = clickable_text_box(
                     snap.root,
-                    ('立即预订', '立即购买', '选座购买', '缺货登记'),
+                    BUY_BAR_LABELS,
                     min_top_ratio=0.75,
                     screen_height=snap.height,
                 )

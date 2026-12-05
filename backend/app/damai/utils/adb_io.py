@@ -150,7 +150,7 @@ class DamaiTransport:
 
     def dump_xml(self) -> str:
         self.check()
-        raw = getattr(self.device, 'raw', None)
+        raw = getattr(self.device, 'raw', None) or getattr(self.device, 'device', None)
         dump_fn = getattr(raw, 'dump_hierarchy', None) if raw is not None else None
         if callable(dump_fn):
             for attempt in range(2):
