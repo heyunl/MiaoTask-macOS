@@ -370,8 +370,8 @@ main{margin:0 0 0 204px;width:calc(100% - 204px);max-width:none;padding:26px 28p
 .damai-status-pill.warn{background:rgba(204,101,53,.16);color:var(--accent,#cc6535)}
 .damai-status-pill.idle{background:rgba(120,134,127,.14);color:var(--muted,#64766c)}
 .workspace-status{gap:12px;align-items:center;flex-wrap:wrap}
-.server-clock{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-right:auto;padding:6px 12px;border:1px solid var(--line,#e4e8ed);border-radius:20px;background:var(--surface,#fff);font-size:13px;color:var(--muted,#7d8692)}
-.server-clock select{min-height:30px;padding:2px 8px;font-size:13px}
+.server-clock{display:flex;flex:1 1 auto;min-width:0;align-items:center;gap:10px;flex-wrap:wrap;margin-right:auto;padding:6px 12px;border:1px solid var(--line,#e4e8ed);border-radius:20px;background:var(--surface,#fff);font-size:13px;color:var(--muted,#7d8692)}
+.server-clock select{width:auto;flex:none;min-height:30px;padding:2px 8px;font-size:13px}
 .server-clock-time{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;letter-spacing:.3px;color:var(--ink,#242b34)}
 .server-clock-meta{font-size:12px}
 .server-clock .text-button{font-size:13px}
