@@ -166,6 +166,10 @@
       notify('请先通过 USB 连接手机，并在手机大麦打开目标页面');
       return;
     }
+    if (kind === 'server_time' && snapshot.app !== 'damai') {
+      notify('请先在活动计划中选择大麦，再同步大麦时间');
+      return;
+    }
     const device = MiaoAPI.device;
     const token = snapshot.token;
     actionPending = true;
