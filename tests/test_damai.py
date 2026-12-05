@@ -112,6 +112,28 @@ SKU_EXPANDED_LIVE_XML = """<?xml version='1.0' encoding='UTF-8' standalone='yes'
 </hierarchy>
 """
 
+SKU_EXPANDED_PRESALE_XML = SKU_EXPANDED_LIVE_XML.replace(
+    """    <node resource-id="cn.damai:id/id_quick_seat_selection_bottom_left_action_layout" clickable="true" bounds="[58,2150][540,2270]" class="android.widget.FrameLayout">
+      <node resource-id="cn.damai:id/id_quick_seat_selection_bottom_left_action_tv" text="一键下单" bounds="[210,2185][388,2235]" class="android.widget.TextView" />
+    </node>
+    <node resource-id="cn.damai:id/id_quick_seat_selection_bottom_right_action_layout" clickable="true" bounds="[540,2150][1022,2270]" class="android.widget.FrameLayout">
+      <node resource-id="cn.damai:id/id_quick_seat_selection_bottom_right_action_tv" text="去选座" bounds="[700,2185][862,2235]" class="android.widget.TextView" />
+    </node>
+""",
+    """    <node resource-id="cn.damai:id/btn_buy_view" clickable="true" bounds="[656,2153][1022,2273]" class="android.widget.FrameLayout">
+      <node text="确定" bounds="[800,2185][880,2240]" class="android.widget.TextView" />
+    </node>
+""",
+)
+
+SKU_SEAT_ONLY_XML = SKU_EXPANDED_LIVE_XML.replace(
+    """    <node resource-id="cn.damai:id/id_quick_seat_selection_bottom_left_action_layout" clickable="true" bounds="[58,2150][540,2270]" class="android.widget.FrameLayout">
+      <node resource-id="cn.damai:id/id_quick_seat_selection_bottom_left_action_tv" text="一键下单" bounds="[210,2185][388,2235]" class="android.widget.TextView" />
+    </node>
+""",
+    '',
+)
+
 ORDER_XML = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
 <hierarchy rotation="0">
   <node bounds="[0,0][1080,2400]" class="android.widget.FrameLayout">
@@ -395,6 +417,79 @@ class DamaiCoreTests(unittest.TestCase):
         self.assertGreaterEqual(waited, 1.0)
         self.assertEqual(len(slept), 1)
 
+    def _quick_sprint_transport(self, live_xml):
+        taps: list[tuple[int, int]] = []
+        transport = Mock(spec=DamaiTransport)
+        transport.snapshot.side_effect = lambda need_image=False: make_snap(live_xml, 'cn.damai/.NcovSkuActivity')
+        transport.tap.side_effect = lambda pt, jitter_ms=(0, 0): taps.append(pt)
+        transport.wait.side_effect = lambda s: None
+        transport.check.side_effect = lambda: None
+        return transport, taps
+
+    def test_quick_order_refreshes_presale_bar_and_never_taps_seat_map_in_its_place(self):
+        self.assertTrue(SKU_EXPANDED_PRESALE_XML != SKU_EXPANDED_LIVE_XML)
+        cfg = DamaiConfig(session=Choice('05-02'), price=Choice('580'), order_mode='quick_order', jitter_ms=(0, 0))
+        transport, taps = self._quick_sprint_transport(SKU_EXPANDED_LIVE_XML)
+        stale = make_snap(SKU_EXPANDED_PRESALE_XML, 'cn.damai/.NcovSkuActivity')
+        with tempfile.TemporaryDirectory() as tmp:
+            sprint = Sprint(transport, cfg, CoordCache(Path(tmp) / 'coords.json'))
+            sprint._step_sku(stale, attempt=2)
+        # Presale「确定」(839, 2213) sits where live「去选座」appears after the price tap.
+        self.assertEqual(taps, [(791, 810), (299, 2210)])
+
+    def test_quick_order_rejects_cached_confirm_landing_on_seat_map_button(self):
+        cfg = DamaiConfig(session=Choice('05-02'), price=Choice('580'), order_mode='quick_order', jitter_ms=(0, 0))
+        transport, taps = self._quick_sprint_transport(SKU_SEAT_ONLY_XML)
+        logs: list[tuple[str, str]] = []
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = CoordCache(Path(tmp) / 'coords.json')
+            tmap = targets.build(cfg)
+            cache.set('confirm', (839, 2213), source='single', target=tmap['confirm'], screen_size=(1080, 2400))
+            sprint = Sprint(transport, cfg, cache, log_fn=lambda level, msg: logs.append((level, msg)))
+            sprint._step_sku(make_snap(SKU_SEAT_ONLY_XML, 'cn.damai/.NcovSkuActivity'), attempt=2)
+        self.assertEqual(taps, [(791, 810)])
+        self.assertTrue(any('只有「去选座」' in msg for level, msg in logs if level == 'WARNING'))
+
+        seat_cfg = DamaiConfig(session=Choice('05-02'), price=Choice('580'), order_mode='seat_map', jitter_ms=(0, 0))
+        transport, taps = self._quick_sprint_transport(SKU_SEAT_ONLY_XML)
+        with tempfile.TemporaryDirectory() as tmp:
+            sprint = Sprint(transport, seat_cfg, CoordCache(Path(tmp) / 'coords.json'))
+            sprint._step_sku(make_snap(SKU_SEAT_ONLY_XML, 'cn.damai/.NcovSkuActivity'), attempt=2)
+        self.assertEqual(taps, [(791, 810), (781, 2210)])
+
+    def test_server_clock_prefers_taobao_timestamp_and_falls_back_to_damai(self):
+        calls: list[str] = []
+
+        def fetch_ok(url, timeout_s):
+            calls.append(url)
+            return {'ret': ['SUCCESS::接口调用成功'], 'data': {'t': str(int(clock.time.time() * 1000) + 1500)}}
+
+        sync = clock.sync_server_clock(samples=3, fetch=fetch_ok)
+        self.assertEqual(sync.source, 'api.m.taobao.com')
+        self.assertEqual(calls, [clock.TAOBAO_TS_URL] * 3)
+        self.assertAlmostEqual(sync.offset_ms, 1500, delta=200)
+        self.assertAlmostEqual(sync.server_ms - sync.local_ms, sync.offset_ms, places=2)
+        self.assertEqual(set(sync.to_dict()), {'offset_ms', 'rtt_ms', 'source', 'samples', 'synced_at_ms', 'server_ms'})
+
+        def fetch_fallback(url, timeout_s):
+            if url == clock.TAOBAO_TS_URL:
+                raise OSError('dns failure')
+            if len(calls) % 2:
+                calls.append(url)
+                return {'data': {}}
+            calls.append(url)
+            return {'data': {'t': str(int(clock.time.time() * 1000) - 800)}}
+
+        calls.clear()
+        sync = clock.sync_server_clock(samples=4, fetch=fetch_fallback)
+        self.assertEqual(sync.source, 'mtop.damai.cn')
+        self.assertEqual(sync.samples, 2)
+        self.assertAlmostEqual(sync.offset_ms, -800, delta=200)
+
+        with self.assertRaisesRegex(RuntimeError, 'api.m.taobao.com / mtop.damai.cn'):
+            clock.sync_server_clock(samples=1, fetch=lambda url, timeout_s: (_ for _ in ()).throw(OSError('offline')))
+        self.assertEqual(clock.format_ms(datetime(2026, 5, 2, 20, 0, 0, 123000).timestamp() * 1000), '2026-05-02 20:00:00.123')
+
     def test_clock_parsers_and_stop_interrupt(self):
         ref = datetime(2026, 4, 28, 12, 0, 0)
         self.assertEqual(clock.parse_sell_time('05月02日 20:00 开抢', now=ref), datetime(2026, 5, 2, 20, 0, 0))
@@ -445,6 +540,40 @@ class DamaiCoreTests(unittest.TestCase):
 
 
 class DamaiPanelAndSecretIsolationTests(unittest.TestCase):
+
+    def test_offline_server_time_action_publishes_public_clock_without_device(self):
+        registry = default_registry()
+        requested: list[str] = []
+
+        def fake_urlopen(req, timeout=None):
+            requested.append(req.full_url)
+            body = json.dumps({'data': {'t': str(int(clock.time.time() * 1000) + 42)}}).encode('utf-8')
+            resp = Mock()
+            resp.read.return_value = body
+            resp.__enter__ = Mock(return_value=resp)
+            resp.__exit__ = Mock(return_value=False)
+            return resp
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'MIAO_DATA_DIR': tmp}):
+            with patch('backend.core.service.panel.data_dir', return_value=Path(tmp)), \
+                    patch('urllib.request.urlopen', side_effect=fake_urlopen):
+                ctrl = Controller(registry=registry, app='damai', activity='ticket_grab', persist_preferences=False)
+                ctrl.dispatch('activity_action', {'app': 'damai', 'activity': 'ticket_grab', 'name': 'server_time'})
+                for _ in range(100):
+                    if ctrl.thread:
+                        ctrl.thread.join(3)
+                    snap = ctrl.snapshot()
+                    if 'server_clock' in (snap.get('activity_state') or {}):
+                        break
+                    clock.time.sleep(0.03)
+        self.assertIsNone(ctrl.device)
+        self.assertTrue(requested)
+        self.assertTrue(all(url == clock.TAOBAO_TS_URL for url in requested))
+        server_clock = snap['activity_state']['server_clock']
+        self.assertEqual(server_clock['source'], 'api.m.taobao.com')
+        self.assertAlmostEqual(server_clock['offset_ms'], 42, delta=200)
+        self.assertIn('大麦服务器时间', snap['message'])
+
     def test_registry_discovers_damai_and_secrets_never_leak_into_state_or_diagnostics(self):
         registry = default_registry()
         reg = registry.get('damai', 'ticket_grab')

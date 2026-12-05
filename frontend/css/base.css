@@ -345,6 +345,11 @@ main{margin:0 0 0 204px;width:calc(100% - 204px);max-width:none;padding:26px 28p
 .damai-advanced{padding:12px 14px;border:1px solid var(--line,#e4eae6);border-radius:10px;background:var(--surface,#fff)}
 .damai-advanced summary{cursor:pointer;font-weight:600;font-size:14px;user-select:none}
 .damai-advanced-grid,.damai-llm-grid{margin-top:14px}
+.damai-clock{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line,#e4eae6);border-radius:10px;background:var(--surface,#fff)}
+.damai-clock-main{display:grid;gap:3px;min-width:0}
+.damai-clock-label{font-size:13px;color:var(--muted,#64766c)}
+.damai-clock-time{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:22px;letter-spacing:.5px;color:var(--ink,#263a31)}
+.damai-clock-meta{font-size:12.5px;color:var(--muted,#64766c)}
 .damai-inspection-box{padding:12px 14px;border:1px solid var(--line,#e4eae6);border-radius:10px;background:var(--surface-soft,#fff7f1);display:grid;gap:10px;font-size:14px}
 .damai-inspect-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .damai-inspect-sell{display:flex;flex-wrap:wrap;gap:10px;align-items:center}

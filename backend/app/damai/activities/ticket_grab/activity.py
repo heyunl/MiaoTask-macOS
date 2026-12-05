@@ -20,11 +20,12 @@ from backend.core.models import Task
 from backend.core.storage.preferences import has_activity_secret, read_activity_secret
 
 logger = logging.getLogger('backend.damai.activity')
+CLOCK_RESYNC_BEFORE_MS = 30_000
 
 
 class DamaiTicketActivity(Activity):
     application = APP.profile
-    offline_actions = frozenset({'clear_cache', 'models'})
+    offline_actions = frozenset({'clear_cache', 'models', 'server_time'})
 
     @staticmethod
     def default_config():
@@ -57,6 +58,24 @@ class DamaiTicketActivity(Activity):
                 for target in target_map.values()
             ],
         }
+
+    def _sync_clock(self, previous: clock.ClockSync | None) -> tuple[float, clock.ClockSync | None]:
+        try:
+            sync = clock.sync_server_clock()
+        except Exception as exc:
+            if previous is not None:
+                self._log('WARNING', f'大麦时间接口二次校准失败（{exc}），沿用上次偏差 {previous.offset_ms:+.1f}ms')
+                return previous.offset_ms, previous
+            self._log('WARNING', f'大麦时间接口暂不可达（{exc}），回退使用本机系统时钟 (0ms)')
+            return 0.0, None
+        self._log(
+            'INFO',
+            f'大麦时钟同步成功（{sync.source}）：服务器时间 {clock.format_ms(sync.server_ms)}，'
+            f'server - local = {sync.offset_ms:+.1f}ms，RTT {sync.rtt_ms:.0f}ms',
+        )
+        state = dict(self.describe_state(self.device, self.config), server_clock=sync.to_dict())
+        self.emit(activity_state=state)
+        return sync.offset_ms, sync
 
     def _log(self, level: str, message: str) -> None:
         lvl = getattr(logging, str(level).upper(), logging.INFO)
@@ -211,6 +230,15 @@ class DamaiTicketActivity(Activity):
             self._log('INFO', f'已检测视觉模型接口，返回 {len(models)} 个模型')
             return {'models': models, 'message': f'已获取 {len(models)} 个可用视觉模型'}
 
+        if action_name == 'server_time':
+            sync = clock.sync_server_clock()
+            message = (
+                f'大麦服务器时间 {clock.format_ms(sync.server_ms)}（{sync.source}，'
+                f'与本机相差 {sync.offset_ms:+.0f}ms，RTT {sync.rtt_ms:.0f}ms）'
+            )
+            self._log('INFO', message)
+            return {'server_clock': sync.to_dict(), 'message': message}
+
         if action_name == 'status':
             transport = self._transport()
             snap = transport.snapshot(need_image=True)
@@ -264,29 +292,33 @@ class DamaiTicketActivity(Activity):
                     if parsed is not None and parsed.timestamp() > (clock.time.time() + 1.0):
                         target_dt = parsed
 
+                server_clock = None
                 if target_dt is not None:
-                    try:
-                        offset_ms = clock.server_offset_ms()
-                        self._log('INFO', f'大麦 mtop 时钟同步成功：server - local = {offset_ms:+.1f}ms')
-                    except Exception as exc:
-                        offset_ms = 0.0
-                        self._log('WARNING', f'大麦 mtop 时钟接口暂不可达（{exc}），回退使用本机系统时钟 (0ms)')
+                    offset_ms, server_clock = self._sync_clock(None)
                     fire_ms = target_dt.timestamp() * 1000.0 - cfg.lead_ms
                     if (fire_ms - offset_ms) / 1000.0 > clock.time.time():
                         self._log(
                             'INFO',
                             f'进入定时等待：目标开售 {target_dt:%Y-%m-%d %H:%M:%S}（提前 {cfg.lead_ms}ms 触发）',
                         )
-                        clock.wait_until(
-                            fire_ms,
-                            offset_ms,
-                            control=self.control,
-                            on_tick=lambda rem: self.emit(
+
+                        def tick(rem):
+                            now_server = clock.time.time() * 1000.0 + offset_ms
+                            self.emit(
                                 phase='countdown',
                                 current_task=f'等待开售 {target_dt:%H:%M:%S}',
-                                message=f'倒计时 {rem:.1f}s · 提前 {cfg.lead_ms}ms 开抢（时钟偏差 {offset_ms:+.0f}ms）',
-                            ),
-                        )
+                                message=(
+                                    f'大麦时间 {clock.format_ms(now_server)[11:]} · 倒计时 {rem:.1f}s · '
+                                    f'提前 {cfg.lead_ms}ms 开抢（时钟偏差 {offset_ms:+.0f}ms）'
+                                ),
+                            )
+
+                        resync_ms = fire_ms - CLOCK_RESYNC_BEFORE_MS
+                        if (resync_ms - offset_ms) / 1000.0 > clock.time.time():
+                            clock.wait_until(resync_ms, offset_ms, control=self.control, on_tick=tick)
+                            offset_ms, server_clock = self._sync_clock(server_clock)
+                        clock.wait_until(fire_ms, offset_ms, control=self.control, on_tick=tick)
+                        self._log('INFO', f'到点触发：大麦时间约 {clock.format_ms(clock.time.time() * 1000.0 + offset_ms)}')
 
                 result = sprint.run()
                 self.stats.attempts = result.attempts
@@ -302,6 +334,8 @@ class DamaiTicketActivity(Activity):
                     'attempts': result.attempts,
                     'message': result.message,
                 }
+                if server_clock is not None:
+                    act_state['server_clock'] = server_clock.to_dict()
                 self.emit(
                     phase='finished',
                     stats=asdict(self.stats),

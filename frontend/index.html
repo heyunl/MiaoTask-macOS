@@ -53,6 +53,15 @@
               <button type="button" class="feature-button" id="damai-save">✓ 保存抢票参数</button>
               <button type="button" class="text-button" id="damai-clear-cache">清空坐标缓存</button>
             </div>
+            <div class="damai-clock" id="damai-clock" aria-live="off">
+              <div class="damai-clock-main">
+                <span class="damai-clock-label">公共时间 · 大麦服务器</span>
+                <strong class="damai-clock-time" id="damai-clock-time">--:--:--.---</strong>
+                <small class="damai-clock-meta" id="damai-clock-meta">未同步</small>
+                <small class="damai-clock-meta" id="damai-clock-countdown" hidden></small>
+              </div>
+              <button type="button" class="feature-button" id="damai-clock-sync">⟳ 同步大麦时间</button>
+            </div>
             <div id="damai-inspection-box" class="damai-inspection-box" hidden></div>
             <div class="damai-grid">
               <label>场次关键词<input type="text" id="damai-session-text" maxlength="80" placeholder="如：2026-05-02 或 周六（留空选首场）"></label>

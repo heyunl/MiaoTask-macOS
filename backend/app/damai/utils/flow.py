@@ -19,7 +19,7 @@ from typing import Callable
 from backend.app.damai.utils import calibrate, pages, targets
 from backend.app.damai.utils.adb_io import DamaiTransport
 from backend.app.damai.utils.config import DamaiConfig
-from backend.app.damai.utils.hierarchy import ViewerItem, split_rows, viewer_checkboxes
+from backend.app.damai.utils.hierarchy import ViewerItem, has_quick_order_button, seat_entry_boxes, split_rows, viewer_checkboxes
 from backend.app.damai.utils.locators import CachedLocator, CoordCache, NativeLocator, Point, Snapshot
 from backend.app.damai.utils.locators.native import pick_row
 from backend.app.damai.utils.pages import PAGE_LABELS, Page
@@ -118,9 +118,17 @@ class Sprint:
                 )
             return live
         pt = self.cached.locate(target, snap)
+        if pt is not None and self._lands_on_seat_entry(name, pt, snap):
+            self.log('WARNING', f'缓存的 [{name}] 坐标 {pt} 落在「去选座」按钮上，一键下单模式已忽略该坐标')
+            pt = None
         if pt is not None:
             return pt
         return self._relocate_with_vision(name)
+
+    def _lands_on_seat_entry(self, name: str, pt: Point, snap: Snapshot) -> bool:
+        if name != 'confirm' or self.cfg.order_mode != 'quick_order':
+            return False
+        return any(box.contains(*pt) for box in seat_entry_boxes(snap.root, snap.height))
 
     def _relocate_with_vision(self, name: str) -> Point | None:
         snap = self.transport.snapshot(need_image=True)
@@ -131,6 +139,9 @@ class Sprint:
         target = self.targets[name]
         verdicts = calibrate.calibrate_targets(snap, self.cfg, [target], ocr_engine=self._ocr_engine)
         verdict = verdicts[0]
+        if verdict.point is not None and self._lands_on_seat_entry(name, verdict.point, snap):
+            self.log('WARNING', f'视觉定位的 [{name}] 坐标 {verdict.point} 落在「去选座」按钮上，一键下单模式不点击')
+            return None
         if verdict.point is not None:
             self.cache.set(
                 name, verdict.point, source=verdict.status, detail=verdict.detail,
@@ -212,12 +223,17 @@ class Sprint:
         else:
             self.log('WARNING', f'第 {attempt} 轮：尚未定位到目标票档坐标')
 
+        if self.cfg.order_mode == 'quick_order' and price_pt is not None and not has_quick_order_button(snap.root, snap.height):
+            # Selecting a price can swap the presale「确定」bar for「一键下单 | 去选座」, with「去选座」where「确定」was.
+            snap = self.transport.snapshot(need_image=False)
         confirm_pt = self._point_for('confirm', snap)
         if confirm_pt is None:
-            snap_after = self.transport.snapshot(need_image=False)
-            confirm_pt = self._point_for('confirm', snap_after)
+            snap = self.transport.snapshot(need_image=False)
+            confirm_pt = self._point_for('confirm', snap)
         if confirm_pt is not None:
             self.transport.tap(confirm_pt, jitter_ms=self.cfg.jitter_ms)
+        elif self.cfg.order_mode == 'quick_order' and seat_entry_boxes(snap.root, snap.height):
+            self.log('WARNING', f'第 {attempt} 轮：SKU 页只有「去选座」没有「一键下单」，一键下单模式不会点击；该场次如只能选座请改用「去选座」模式')
 
         next_page, _ = self._wait_leave(Page.SKU, timeout_s=min(1.2, self.cfg.page_timeout_s))
         if next_page == Page.SKU and attempt % 3 == 0:
@@ -327,6 +343,8 @@ class Sprint:
                 )
 
             if page == Page.SEAT:
+                if self.cfg.order_mode == 'quick_order':
+                    self.log('WARNING', '一键下单模式下页面进入了在线选座页（可能是手动点击或该场次只支持选座）')
                 self.log('INFO', '已进入在线选座页，停止自动点击，请在手机手动选座提交')
                 return SprintResult(
                     status='reached_seat',

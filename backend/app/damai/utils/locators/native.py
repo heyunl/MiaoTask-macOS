@@ -7,9 +7,12 @@ from backend.app.damai.utils.hierarchy import (
     ID_CONFIRM,
     ID_QUICK_ORDER,
     ID_SEAT_MAP,
+    QUICK_CONFIRM_LABELS,
+    QUICK_ORDER_LABELS,
     Row,
     clickable_text_box,
     first_box,
+    seat_entry_boxes,
     split_rows,
 )
 from backend.app.damai.utils.locators.base import Point, Snapshot
@@ -37,6 +40,22 @@ def pick_row(rows: list[Row], target: Target, *, prefer_available: bool = False)
         if available:
             return available[0]
     return rows[0]
+
+
+def quick_order_point(snap: Snapshot) -> Point | None:
+    """Locate「一键下单 / 确定」by text first and never return a point on「去选座」."""
+    root, height = snap.root, snap.height
+    seats = seat_entry_boxes(root, height)
+    candidates = (
+        clickable_text_box(root, QUICK_ORDER_LABELS, min_top_ratio=0.75, screen_height=height),
+        first_box(root, ID_QUICK_ORDER),
+        first_box(root, ID_CONFIRM),
+        clickable_text_box(root, QUICK_CONFIRM_LABELS, min_top_ratio=0.75, screen_height=height),
+    )
+    for box in candidates:
+        if box is not None and not any(seat.contains(*box.center) for seat in seats):
+            return box.center
+    return None
 
 
 class NativeLocator:
@@ -70,17 +89,7 @@ class NativeLocator:
                     )
                 )
             else:
-                # Live-sale quick-seat mode replaces btn_buy_view with 一键下单 (ID_QUICK_ORDER).
-                box = (
-                    first_box(snap.root, ID_QUICK_ORDER)
-                    or first_box(snap.root, ID_CONFIRM)
-                    or clickable_text_box(
-                        snap.root,
-                        ('一键下单', '确定', '立即购买', '确认'),
-                        min_top_ratio=0.75,
-                        screen_height=snap.height,
-                    )
-                )
+                return quick_order_point(snap)
             return box.center if box else None
 
         if target.name == 'submit':
