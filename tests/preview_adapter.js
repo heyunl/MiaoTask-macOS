@@ -9,6 +9,9 @@ const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),asse
   assert.equal((await call('run',{})).status,400);
   assert.equal((await call('connect',{serial:'demo-usb-device'})).status,400);
   assert.equal((await (await call('preferences')).json()).ocr_device,'vision');
+  const clockList=await (await ctx.window.fetch('/api/server_time')).json();assert.deepEqual(clockList.servers.map(item=>item.id),['damai','taobao','bilibili']);
+  const clock=await (await ctx.window.fetch('/api/server_time?server=bilibili')).json();assert.equal(clock.offset_ms,0);assert.equal(clock.precision_ms,1000);
+  assert.equal((await ctx.window.fetch('/api/server_time?server=unknown')).status,400);
   await call('task_skip',{task_id:'demo-search'});
   state=await (await call('state')).json();assert.equal(state.tasks[1].enabled,false);
   await call('configure',{config:{max_tasks:2}});assert.equal((await (await call('state')).json()).config.max_tasks,2);
