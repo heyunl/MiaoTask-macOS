@@ -453,7 +453,7 @@
     for (const id of [
       'damai-session-text', 'damai-session-index', 'damai-price-text', 'damai-price-index',
       'damai-sell-time', 'damai-lead-ms', 'damai-order-mode', 'damai-viewer-count',
-      'damai-viewer-names', 'damai-submit-order', 'damai-jitter-min', 'damai-jitter-max',
+      'damai-viewer-names', 'damai-submit-order', 'damai-payment-method', 'damai-jitter-min', 'damai-jitter-max',
       'damai-max-attempts', 'damai-page-timeout', 'damai-agree-tolerance',
       'damai-auto-resume-verify', 'damai-verify-wait', 'damai-auto-select-session',
       'damai-llm-enabled', 'damai-llm-base-url', 'damai-llm-model', 'damai-llm-api-key',
@@ -472,7 +472,7 @@
   for (const id of [
     'damai-session-text', 'damai-session-index', 'damai-price-text', 'damai-price-index',
     'damai-sell-time', 'damai-lead-ms', 'damai-order-mode', 'damai-viewer-count',
-    'damai-viewer-names', 'damai-submit-order', 'damai-jitter-min', 'damai-jitter-max',
+    'damai-viewer-names', 'damai-submit-order', 'damai-payment-method', 'damai-jitter-min', 'damai-jitter-max',
     'damai-max-attempts', 'damai-page-timeout', 'damai-agree-tolerance',
     'damai-auto-resume-verify', 'damai-verify-wait', 'damai-auto-select-session',
     'damai-llm-enabled', 'damai-llm-base-url', 'damai-llm-model', 'damai-llm-api-key',
