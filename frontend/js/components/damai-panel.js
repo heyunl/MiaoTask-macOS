@@ -14,7 +14,7 @@
   let viewApp = '';
   let workspace = '';
   let dirty = false;
-  let paymentSupported = false;
+  let paymentSupported = true;
   let clearStoredKeyRequested = false;
   let actionPending = false;
   let coordSignature = '';
