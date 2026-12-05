@@ -549,39 +549,6 @@ class DamaiCoreTests(unittest.TestCase):
 
 class DamaiPanelAndSecretIsolationTests(unittest.TestCase):
 
-    def test_offline_server_time_action_publishes_public_clock_without_device(self):
-        registry = default_registry()
-        requested: list[str] = []
-
-        def fake_urlopen(req, timeout=None):
-            requested.append(req.full_url)
-            body = json.dumps({'data': {'t': str(int(clock.time.time() * 1000) + 42)}}).encode('utf-8')
-            resp = Mock()
-            resp.read.return_value = body
-            resp.__enter__ = Mock(return_value=resp)
-            resp.__exit__ = Mock(return_value=False)
-            return resp
-
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'MIAO_DATA_DIR': tmp}):
-            with patch('backend.core.service.panel.data_dir', return_value=Path(tmp)), \
-                    patch('urllib.request.urlopen', side_effect=fake_urlopen):
-                ctrl = Controller(registry=registry, app='damai', activity='ticket_grab', persist_preferences=False)
-                ctrl.dispatch('activity_action', {'app': 'damai', 'activity': 'ticket_grab', 'name': 'server_time'})
-                for _ in range(100):
-                    if ctrl.thread:
-                        ctrl.thread.join(3)
-                    snap = ctrl.snapshot()
-                    if 'server_clock' in (snap.get('activity_state') or {}):
-                        break
-                    clock.time.sleep(0.03)
-        self.assertIsNone(ctrl.device)
-        self.assertTrue(requested)
-        self.assertTrue(all(url == clock.TAOBAO_TS_URL for url in requested))
-        server_clock = snap['activity_state']['server_clock']
-        self.assertEqual(server_clock['source'], 'api.m.taobao.com')
-        self.assertAlmostEqual(server_clock['offset_ms'], 42, delta=200)
-        self.assertIn('大麦服务器时间', snap['message'])
-
     def test_registry_discovers_damai_and_secrets_never_leak_into_state_or_diagnostics(self):
         registry = default_registry()
         reg = registry.get('damai', 'ticket_grab')

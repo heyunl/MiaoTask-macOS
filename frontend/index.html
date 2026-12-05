@@ -4,7 +4,7 @@
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light"><title>MiaoTask · 设备任务工作台</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/miaotask-32.png"><link rel="icon" type="image/png" sizes="16x16" href="/assets/miaotask-16.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/miaotask-180.png">
-  <script src="/js/components/themes.js"></script><link rel="stylesheet" href="/css/base.css"><link rel="stylesheet" href="/css/themes.css"><script src="/js/api.js" defer></script><script src="/js/components/dialogs.js" defer></script><script src="/js/components/rankings.js" defer></script><script src="/js/components/preview-controls.js" defer></script><script src="/js/components/activity-selector.js" defer></script><script src="/js/components/activity-center.js" defer></script><script src="/js/components/device-manager.js" defer></script><script src="/js/components/damai-panel.js" defer></script><script src="/js/app.js" defer></script>
+  <script src="/js/components/themes.js"></script><link rel="stylesheet" href="/css/base.css"><link rel="stylesheet" href="/css/themes.css"><script src="/js/api.js" defer></script><script src="/js/components/dialogs.js" defer></script><script src="/js/components/rankings.js" defer></script><script src="/js/components/preview-controls.js" defer></script><script src="/js/components/activity-selector.js" defer></script><script src="/js/components/activity-center.js" defer></script><script src="/js/components/device-manager.js" defer></script><script src="/js/components/server-clock.js" defer></script><script src="/js/components/damai-panel.js" defer></script><script src="/js/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -33,7 +33,7 @@
     </div>
   </aside>
   <main>
-    <div class="workspace-status"><div class="status-pill" id="connection-label"><span></span>等待连接</div></div>
+    <div class="workspace-status"><div class="server-clock" id="server-clock" role="group" aria-label="时间校对"><label class="server-clock-label" for="server-clock-server">时间校对</label><select id="server-clock-server" aria-label="时间服务器"></select><strong class="server-clock-time" id="server-clock-time">--:--:--.---</strong><small class="server-clock-meta" id="server-clock-meta">未校对</small><button type="button" class="text-button" id="server-clock-sync" title="重新读取所选服务器时间" disabled>⟳ 校对</button></div><div class="status-pill" id="connection-label"><span></span>等待连接</div></div>
     <div class="workspace">
       <section class="main-column">
         <section class="card setup-card" aria-labelledby="setup-title"><div class="section-heading"><h2 id="setup-title"><span class="step">01</span>活动计划</h2><span class="current-device-caption" id="current-device-name">未连接设备</span></div>
@@ -53,15 +53,7 @@
               <button type="button" class="feature-button" id="damai-save">✓ 保存抢票参数</button>
               <button type="button" class="text-button" id="damai-clear-cache">清空坐标缓存</button>
             </div>
-            <div class="damai-clock" id="damai-clock" aria-live="off">
-              <div class="damai-clock-main">
-                <span class="damai-clock-label">公共时间 · 大麦服务器</span>
-                <strong class="damai-clock-time" id="damai-clock-time">--:--:--.---</strong>
-                <small class="damai-clock-meta" id="damai-clock-meta">未同步</small>
-                <small class="damai-clock-meta" id="damai-clock-countdown" hidden></small>
-              </div>
-              <button type="button" class="feature-button" id="damai-clock-sync">⟳ 同步大麦时间</button>
-            </div>
+            <p class="damai-clock-meta" id="damai-clock-countdown" hidden></p>
             <div id="damai-inspection-box" class="damai-inspection-box" hidden></div>
             <div class="damai-grid">
               <label>场次关键词<input type="text" id="damai-session-text" maxlength="80" placeholder="如：2026-05-02 或 周六（留空选首场）"></label>

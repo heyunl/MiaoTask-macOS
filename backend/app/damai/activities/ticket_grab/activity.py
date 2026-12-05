@@ -26,7 +26,7 @@ CLOCK_RESYNC_BEFORE_MS = 30_000
 
 class DamaiTicketActivity(Activity):
     application = APP.profile
-    offline_actions = frozenset({'clear_cache', 'models', 'server_time'})
+    offline_actions = frozenset({'clear_cache', 'models'})
 
     @staticmethod
     def default_config():
@@ -233,14 +233,6 @@ class DamaiTicketActivity(Activity):
             self._log('INFO', f'已检测视觉模型接口，返回 {len(models)} 个模型')
             return {'models': models, 'message': f'已获取 {len(models)} 个可用视觉模型'}
 
-        if action_name == 'server_time':
-            sync = clock.sync_server_clock(check=self.control.check)
-            message = (
-                f'大麦服务器时间 {clock.format_ms(sync.server_ms)}（{sync.source}，'
-                f'与本机相差 {sync.offset_ms:+.0f}ms，RTT {sync.rtt_ms:.0f}ms）'
-            )
-            self._log('INFO', message)
-            return {'server_clock': sync.to_dict(), 'message': message}
 
         if action_name == 'status':
             transport = self._transport()

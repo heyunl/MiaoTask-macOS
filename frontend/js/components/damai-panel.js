@@ -166,10 +166,6 @@
       notify('请先通过 USB 连接手机，并在手机大麦打开目标页面');
       return;
     }
-    if (kind === 'server_time' && snapshot.app !== 'damai') {
-      notify('请先在活动计划中选择大麦，再同步大麦时间');
-      return;
-    }
     const device = MiaoAPI.device;
     const token = snapshot.token;
     actionPending = true;
@@ -219,13 +215,6 @@
           token,
           device,
           payload: {app: 'damai', activity: 'ticket_grab', name: 'clear_cache'},
-        });
-      } else if (kind === 'server_time') {
-        await MiaoAPI.request('/api/activity_action', {
-          method: 'POST',
-          token,
-          device,
-          payload: {app: 'damai', activity: 'ticket_grab', name: 'server_time'},
         });
       } else if (kind === 'models') {
         await MiaoAPI.request('/api/activity_action', {
@@ -401,20 +390,6 @@
     }
   }
 
-  let serverClock = null;
-  let clockAutoTried = false;
-  const CLOCK_STALE_MS = 10 * 60 * 1000;
-
-  function pad(value, size = 2) {
-    return String(value).padStart(size, '0');
-  }
-
-  function formatClock(ms) {
-    const d = new Date(ms);
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} `
-      + `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
-  }
-
   function parseSellTime(raw, nowMs) {
     const text = String(raw || '').trim().replace('T', ' ');
     let m = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/);
@@ -436,30 +411,16 @@
     return h ? `${h} 小时 ${m} 分 ${sec} 秒` : (m ? `${m} 分 ${sec} 秒` : `${sec} 秒`);
   }
 
-  function renderClock() {
+  function renderCountdown() {
     if (!isDamaiVisible()) return;
-    const timeEl = $('damai-clock-time');
-    const metaEl = $('damai-clock-meta');
     const countdownEl = $('damai-clock-countdown');
-    if (!serverClock) {
-      timeEl.textContent = '--:--:--.---';
-      metaEl.textContent = '未同步 · 点击「同步大麦时间」读取 mtop.common.getTimestamp';
-      countdownEl.hidden = true;
-      return;
-    }
-    const localNow = Date.now();
-    const serverNow = localNow + Number(serverClock.offset_ms || 0);
-    const offset = Math.round(Number(serverClock.offset_ms || 0));
-    const age = localNow - Number(serverClock.synced_at_ms || localNow);
-    timeEl.textContent = formatClock(serverNow);
-    metaEl.textContent = `来源 ${serverClock.source || 'mtop'} · 本机${offset >= 0 ? '慢' : '快'} ${Math.abs(offset)}ms`
-      + ` · RTT ${Math.round(Number(serverClock.rtt_ms || 0))}ms · ${formatSpan(age)}前同步`
-      + (age > CLOCK_STALE_MS ? ' · 建议重新同步' : '');
-    const sellMs = parseSellTime($('damai-sell-time').value, serverNow);
+    const clock = window.MiaoClock;
+    const serverNow = clock ? clock.now() : null;
+    const sellMs = serverNow === null ? null : parseSellTime($('damai-sell-time').value, serverNow);
     const leadMs = Number($('damai-lead-ms').value || 0);
     if (sellMs !== null && sellMs - leadMs > serverNow) {
       countdownEl.hidden = false;
-      countdownEl.textContent = `距定时开售 ${formatSpan(sellMs - serverNow)}（提前 ${leadMs}ms 触发）`;
+      countdownEl.textContent = `按${clock.sync.label}距定时开售 ${formatSpan(sellMs - serverNow)}（提前 ${leadMs}ms 触发）`;
     } else {
       countdownEl.hidden = true;
     }
@@ -499,15 +460,7 @@
       $(id).disabled = busy;
     }
 
-    if (actState.server_clock && actState.server_clock.synced_at_ms !== serverClock?.synced_at_ms) {
-      serverClock = actState.server_clock;
-    }
-    $('damai-clock-sync').disabled = busy;
-    if (!serverClock && !clockAutoTried && !busy && snapshot?.app === 'damai') {
-      clockAutoTried = true;
-      setTimeout(() => runDamaiRequest('server_time'), 0);
-    }
-    renderClock();
+    renderCountdown();
 
     renderCoords(actState);
     renderInspection(actState);
@@ -532,8 +485,7 @@
   $('damai-calibrate').addEventListener('click', () => runDamaiRequest('calibrate'));
   $('damai-clear-cache').addEventListener('click', () => runDamaiRequest('clear_cache'));
   $('damai-llm-models-btn').addEventListener('click', () => runDamaiRequest('models'));
-  $('damai-clock-sync').addEventListener('click', () => runDamaiRequest('server_time'));
-  if (typeof setInterval === 'function') setInterval(renderClock, 100);
+  if (typeof setInterval === 'function') setInterval(renderCountdown, 100);
   $('damai-clear-key').addEventListener('click', () => {
     clearStoredKeyRequested = true;
     $('damai-llm-api-key').value = '';
