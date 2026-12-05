@@ -37,6 +37,8 @@ ID_SEAT_CONFIRM = 'cn.damai:id/seat_confirm_order'
 QUICK_ORDER_LABELS = ('一键下单',)
 QUICK_CONFIRM_LABELS = ('确定', '立即购买', '确认')
 SEAT_ENTRY_LABELS = ('去选座',)
+PAYMENT_SECTION_LABEL = '支付方式'
+PAYMENT_LABELS: dict[str, tuple[str, ...]] = {'alipay': ('支付宝',), 'wechat': ('微信', '微信支付')}
 BUY_BAR_LABELS = ('立即预订', '立即购买', '选座购买', '选座购票', '预约抢票', '即将开抢', '缺货登记')
 SOLD_OUT_WORDS = ('缺货登记', '无票', '已售罄', '售罄', '暂不可售')
 PRICE_WORDS = ('元', '票', '看台', '内场', 'VIP', '套票', '单日', '双日', '早鸟', '正价', '学生')
@@ -89,6 +91,13 @@ class ViewerItem:
     name: str
     box: Box
     checked: bool
+
+
+@dataclass(frozen=True)
+class PaymentOption:
+    method: str
+    box: Box
+    checked: bool | None  # None when neither XML nor pixels reveal the radio state
 
 
 def parse_bounds(raw: str) -> Box | None:
@@ -330,3 +339,65 @@ def has_quick_order_button(root: ET.Element | None, screen_height: int = 0) -> b
         first_box(root, ID_QUICK_ORDER)
         or clickable_text_box(root, QUICK_ORDER_LABELS, min_top_ratio=0.75, screen_height=screen_height)
     )
+
+
+def _warm_fill(image, box: Box) -> bool | None:
+    """Selected Damai payment radios are filled orange; unselected ones are a gray ring."""
+    if image is None or box.width < 8 or box.height < 8:
+        return None
+    img_w, img_h = image.size
+    if box.left < 0 or box.top < 0 or box.right > img_w or box.bottom > img_h:
+        return None
+    rgb_img = image if image.mode in ('RGB', 'RGBA') else image.convert('RGB')
+    xs = range(box.left, box.right, max(1, box.width // 12))
+    ys = range(box.top, box.bottom, max(1, box.height // 12))
+    pixels = [rgb_img.getpixel((x, y)) for x in xs for y in ys]
+    return sum(1 for rgb in pixels if _is_warm_border_pixel(rgb)) / max(1, len(pixels)) >= 0.08
+
+
+def payment_options(root: ET.Element | None, image=None) -> list[PaymentOption]:
+    """Payment rows under the order page「支付方式」header with their radio state."""
+    if root is None:
+        return []
+    nodes = [(el, box) for el in root.iter() if (box := parse_bounds(el.attrib.get('bounds', '')))]
+    headers = [box for el, box in nodes if (el.attrib.get('text') or '').strip() == PAYMENT_SECTION_LABEL]
+    if not headers:
+        return []
+    section_top = min(box.top for box in headers)
+    parent_map = {child: parent for parent in root.iter() for child in parent}
+    result: list[PaymentOption] = []
+    for method, labels in PAYMENT_LABELS.items():
+        label = next(((el, box) for el, box in nodes
+                      if (el.attrib.get('text') or el.attrib.get('content-desc') or '').strip() in labels
+                      and box.top > section_top), None)
+        if label is None:
+            continue
+        label_el, label_box = label
+        cy = label_box.center[1]
+        radios = [(el, box) for el, box in nodes
+                  if box.left > label_box.right and abs(box.center[1] - cy) <= max(40, label_box.height)
+                  and box.width <= 160 and box.height <= 160
+                  and (el.attrib.get('checkable') == 'true'
+                       or el.attrib.get('class', '').endswith(('RadioButton', 'CheckBox', 'ImageView')))]
+        radio = max(radios, key=lambda item: item[1].left, default=None)
+        checked: bool | None = None
+        if radio is not None:
+            el, box = radio
+            if el.attrib.get('checked') == 'true' or el.attrib.get('selected') == 'true':
+                checked = True
+            elif el.attrib.get('checkable') == 'true':
+                checked = False
+            else:
+                checked = _warm_fill(image, box)
+        tap_box = radio[1] if radio is not None else label_box
+        node = parent_map.get(label_el)
+        for _ in range(4):
+            if node is None:
+                break
+            box = parse_bounds(node.attrib.get('bounds', ''))
+            if box and node.attrib.get('clickable') == 'true' and box.contains(*tap_box.center):
+                tap_box = box
+                break
+            node = parent_map.get(node)
+        result.append(PaymentOption(method=method, box=tap_box, checked=checked))
+    return result

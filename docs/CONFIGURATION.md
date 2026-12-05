@@ -89,7 +89,8 @@
 | `sell_time` / `lead_ms` | 空 / `80`（-2000～5000ms） | `YYYY-MM-DD HH:MM:SS`（或 `HH:MM:SS`），留空自动读详情页开售时间或立即开抢；`lead_ms` 为相对大麦 mtop 时钟提前触发毫秒数 |
 | `order_mode` | `quick_order` | `quick_order` 优先点击正式开售「一键下单」或预售「确定」；`seat_map` 点击「去选座」并在选座页停下由人工选座 |
 | `viewer_count` / `viewer_names` | `1`（0～8） / `[]` | 订单确认页实名观演人核验数量或指定姓名（支持匹配 `张*` 类脱敏显示）；仅补勾未勾选项，已勾选绝不反选 |
-| `submit_order` | `false` | 默认关闭（停在订单确认页核验）；开启后自动点击「立即提交」并在支付宝收银台停止 |
+| `payment_method` | `keep` | 订单确认页「支付方式」：`keep` 不改页面默认，`alipay` 选支付宝，`wechat` 选微信；点选后核验单选状态，无法核验只记 WARNING，不阻止提交 |
+| `submit_order` | `false` | 默认关闭（停在订单确认页核验）；开启后先按 `payment_method` 选择支付方式，再自动点击「立即提交」，到支付宝或微信收银台停止，支付密码与指纹始终由本人操作 |
 | `jitter_min_ms` / `jitter_max_ms` | `120`～`280`（0～2000ms） | 每次 `adb shell input tap` 后的随机抖动等待，配合 `1.5s ≤ 5 次` 滑动窗口限流降低霸下滑块触发率 |
 | `max_attempts` / `page_timeout_s` | `40`（1～500） / `2.5`（0.5～30s） | 冲刺最大轮数与单步页面跳转等待预算 |
 | `auto_resume_verify` / `verify_wait_s` | `true` / `90.0`（5～300s） | 遇到滑块验证时系统提醒并暂停点击，人工滑完后自动恢复抢票 |

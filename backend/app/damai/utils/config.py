@@ -7,6 +7,7 @@ import os
 import re
 
 BROKEN_VISION_MODEL_PREFIXES = ('gemini-',)
+PAYMENT_METHODS = {'keep': '保持页面默认', 'alipay': '支付宝', 'wechat': '微信'}
 
 DEFAULT_ACTIVITY_OPTIONS: dict[str, object] = {
     'session_text': '',
@@ -19,6 +20,7 @@ DEFAULT_ACTIVITY_OPTIONS: dict[str, object] = {
     'viewer_count': 1,
     'viewer_names': [],
     'submit_order': False,
+    'payment_method': 'keep',
     'jitter_min_ms': 120,
     'jitter_max_ms': 280,
     'max_attempts': 40,
@@ -66,6 +68,7 @@ class DamaiConfig:
     viewer_count: int = 1
     viewer_names: tuple[str, ...] = ()
     submit_order: bool = False
+    payment_method: str = 'keep'
     jitter_ms: tuple[int, int] = (120, 280)
     max_attempts: int = 40
     page_timeout_s: float = 2.5
@@ -173,6 +176,10 @@ def validate_damai_options(raw: dict | None) -> dict[str, object]:
     if order_mode not in ('quick_order', 'seat_map'):
         raise ValueError('下单模式只能是 quick_order（一键下单/确定）或 seat_map（去选座）')
 
+    payment_method = str(merged.get('payment_method') or 'keep').strip()
+    if payment_method not in PAYMENT_METHODS:
+        raise ValueError('支付方式只能是 keep（保持页面默认）、alipay（支付宝）或 wechat（微信）')
+
     viewer_count = _bounded_int(merged.get('viewer_count', 1), '观演人数量', 0, 8)
     viewer_names = _parse_viewer_names(merged.get('viewer_names'))
     if viewer_names and viewer_count < len(viewer_names):
@@ -222,6 +229,7 @@ def validate_damai_options(raw: dict | None) -> dict[str, object]:
         'viewer_count': viewer_count,
         'viewer_names': viewer_names,
         'submit_order': bool(merged['submit_order']),
+        'payment_method': payment_method,
         'jitter_min_ms': jitter_min,
         'jitter_max_ms': jitter_max,
         'max_attempts': max_attempts,
@@ -257,6 +265,7 @@ def damai_config_from_options(
         viewer_count=int(cleaned['viewer_count']),
         viewer_names=tuple(cleaned['viewer_names']),
         submit_order=bool(cleaned['submit_order']),
+        payment_method=str(cleaned['payment_method']),
         jitter_ms=(int(cleaned['jitter_min_ms']), int(cleaned['jitter_max_ms'])),
         max_attempts=int(cleaned['max_attempts']),
         page_timeout_s=float(cleaned['page_timeout_s']),

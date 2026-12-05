@@ -23,6 +23,7 @@
     "viewer_count": 1,
     "viewer_names": [],
     "submit_order": false,
+    "payment_method": "keep",
     "jitter_min_ms": 120,
     "jitter_max_ms": 280,
     "max_attempts": 40,

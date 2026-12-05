@@ -63,11 +63,12 @@
               <label>定时开售时间<input type="text" id="damai-sell-time" maxlength="32" placeholder="YYYY-MM-DD HH:MM:SS（留空读详情页或立即开抢）"></label>
               <label>提前点击量 / 毫秒<input type="number" id="damai-lead-ms" min="-2000" max="5000" step="5" value="80"></label>
               <label>SKU 下单按钮模式<select id="damai-order-mode"><option value="quick_order">一键下单 / 确定（推荐，系统自动配座）</option><option value="seat_map">去选座（进入选座页后停下人工选座）</option></select></label>
+              <label>订单页支付方式<select id="damai-payment-method"><option value="keep">保持页面默认</option><option value="alipay">支付宝</option><option value="wechat">微信</option></select></label>
               <label>勾选观演人数量<input type="number" id="damai-viewer-count" min="0" max="8" step="1" value="1"></label>
               <label class="damai-span-2">指定实名观演人姓名（可选，分号分隔；支持匹配脱敏名如 张*）<input type="text" id="damai-viewer-names" maxlength="200" placeholder="留空则按上方数量顺序补齐未勾选的观演人；已勾选的绝不反选"></label>
             </div>
             <div class="damai-switches">
-              <label class="damai-switch"><input type="checkbox" id="damai-submit-order"><span>到达订单确认页后自动点击「立即提交」<small>默认关闭便于演练核验；开启后自动提交订单并在支付宝收银台立即停止，绝不触碰支付密码</small></span></label>
+              <label class="damai-switch"><input type="checkbox" id="damai-submit-order"><span>到达订单确认页后自动点击「立即提交」<small>默认关闭便于演练核验；开启后先选好上方支付方式再自动提交订单，到支付宝或微信收银台立即停止，绝不触碰支付密码</small></span></label>
             </div>
             <details class="damai-advanced">
               <summary>防风控节奏、滑块恢复与多模态视觉辅助设置</summary>

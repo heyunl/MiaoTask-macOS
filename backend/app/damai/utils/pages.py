@@ -59,7 +59,7 @@ def detect(activity: str, root: ET.Element | None) -> Page:
             if txt and any(w in txt for w in VERIFY_WORDS):
                 return Page.VERIFY
 
-    if any(k in act for k in ('H5PayActivity', 'PayActivity', 'Alipay', 'Cashier', 'MSPContainerActivity')):
+    if any(k in act for k in ('H5PayActivity', 'PayActivity', 'Alipay', 'Cashier', 'MSPContainerActivity', 'com.tencent.mm')):
         return Page.PAY
 
     if any(k in act for k in ('DmOrderActivity', 'OrderConfirm', 'TradeOrder', 'UltronOrder')):

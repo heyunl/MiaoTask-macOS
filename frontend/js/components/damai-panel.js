@@ -63,6 +63,7 @@
       viewer_count: Number($('damai-viewer-count').value || 0),
       viewer_names: parseViewerNames($('damai-viewer-names').value),
       submit_order: Boolean($('damai-submit-order').checked),
+      payment_method: $('damai-payment-method').value || 'keep',
       jitter_min_ms: Number($('damai-jitter-min').value || 0),
       jitter_max_ms: Number($('damai-jitter-max').value || 0),
       max_attempts: Number($('damai-max-attempts').value || 40),
@@ -129,6 +130,7 @@
     $('damai-viewer-count').value = opts.viewer_count ?? 1;
     $('damai-viewer-names').value = Array.isArray(opts.viewer_names) ? opts.viewer_names.join('；') : '';
     $('damai-submit-order').checked = Boolean(opts.submit_order);
+    $('damai-payment-method').value = opts.payment_method || 'keep';
     $('damai-jitter-min').value = opts.jitter_min_ms ?? 120;
     $('damai-jitter-max').value = opts.jitter_max_ms ?? 280;
     $('damai-max-attempts').value = opts.max_attempts ?? 40;

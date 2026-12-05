@@ -32,6 +32,7 @@ from backend.app.damai.utils.hierarchy import (
     Box,
     has_selected_border,
     parse_xml,
+    payment_options,
     split_rows,
     viewer_checkboxes,
 )
@@ -151,6 +152,21 @@ ORDER_XML = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
   </node>
 </hierarchy>
 """
+
+def order_pay_xml(alipay_checked: bool, wechat_checked: bool) -> str:
+    return ORDER_XML.replace(
+        '    <node text="立即提交"',
+        '    <node text="支付方式" bounds="[48,1300][300,1350]" class="android.widget.TextView" />\n'
+        '    <node clickable="true" bounds="[48,1380][1032,1460]" class="android.widget.RelativeLayout">\n'
+        '      <node text="支付宝" bounds="[120,1395][260,1445]" class="android.widget.TextView" />\n'
+        f'      <node checkable="true" checked="{str(alipay_checked).lower()}" bounds="[960,1390][1020,1450]" class="android.widget.RadioButton" />\n'
+        '    </node>\n'
+        '    <node clickable="true" bounds="[48,1480][1032,1560]" class="android.widget.RelativeLayout">\n'
+        '      <node text="微信" bounds="[120,1495][220,1545]" class="android.widget.TextView" />\n'
+        f'      <node checkable="true" checked="{str(wechat_checked).lower()}" bounds="[960,1490][1020,1550]" class="android.widget.RadioButton" />\n'
+        '    </node>\n'
+        '    <node text="立即提交"', 1)
+
 
 VERIFY_XML = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
 <hierarchy rotation="0">
@@ -417,6 +433,64 @@ class DamaiCoreTests(unittest.TestCase):
         waited = gov.throttle(now_fn=lambda: clock_val[0], wait_fn=advance)
         self.assertGreaterEqual(waited, 1.0)
         self.assertEqual(len(slept), 1)
+
+    def test_payment_options_read_radio_state_and_pixel_fallback(self):
+        options = {o.method: o for o in payment_options(parse_xml(order_pay_xml(True, False)))}
+        self.assertTrue(options['alipay'].checked)
+        self.assertFalse(options['wechat'].checked)
+        self.assertEqual(options['wechat'].box.center, (540, 1520))
+        self.assertEqual(payment_options(parse_xml(ORDER_XML)), [])
+        image_xml = order_pay_xml(False, False).replace('checkable="true" checked="false" ', '').replace('RadioButton', 'ImageView')
+        image = Image.new('RGB', (1080, 2400), (255, 255, 255))
+        ImageDraw.Draw(image).ellipse((965, 1395, 1015, 1445), fill=(255, 90, 20))
+        ImageDraw.Draw(image).ellipse((965, 1495, 1015, 1545), outline=(200, 200, 200), width=3)
+        options = {o.method: o for o in payment_options(parse_xml(image_xml), image)}
+        self.assertTrue(options['alipay'].checked)
+        self.assertFalse(options['wechat'].checked)
+        self.assertIsNone(payment_options(parse_xml(image_xml))[0].checked)
+
+    def test_order_selects_configured_payment_before_auto_submit(self):
+        state = {'xml': order_pay_xml(True, False), 'activity': 'cn.damai/.ultron.view.activity.DmOrderActivity'}
+        taps: list[tuple[int, int]] = []
+
+        def fake_tap(pt, jitter_ms=(0, 0)):
+            taps.append(pt)
+            if pt == (540, 1520):
+                state['xml'] = order_pay_xml(False, True)
+            elif pt == (843, 2214):
+                state['activity'] = 'com.tencent.mm/.plugin.wallet_index.ui.OrderHandlerUI'
+                state['xml'] = '<hierarchy><node bounds="[0,0][1080,2400]" /></hierarchy>'
+
+        transport = Mock(spec=DamaiTransport)
+        transport.snapshot.side_effect = lambda need_image=False: make_snap(state['xml'], state['activity'])
+        transport.tap.side_effect = fake_tap
+        transport.wait.side_effect = lambda s: None
+        transport.check.side_effect = lambda: None
+        cfg = DamaiConfig(session=Choice('05-02'), price=Choice('580'), viewer_count=1, submit_order=True,
+                          payment_method='wechat', jitter_ms=(0, 0))
+        with tempfile.TemporaryDirectory() as tmp:
+            sprint = Sprint(transport, cfg, CoordCache(Path(tmp) / 'coords.json'))
+            result = sprint._handle_order(transport.snapshot(), 1)
+        self.assertEqual(taps, [(540, 1520), (843, 2214)])
+        self.assertEqual((result.status, result.page), ('submitted', Page.PAY))
+
+    def test_order_keeps_payment_when_already_selected_or_set_to_keep(self):
+        for method in ('alipay', 'keep'):
+            transport, taps = self._quick_sprint_transport(order_pay_xml(True, False))
+            transport.snapshot.side_effect = lambda need_image=False: make_snap(
+                order_pay_xml(True, False), 'cn.damai/.ultron.view.activity.DmOrderActivity')
+            cfg = DamaiConfig(viewer_count=1, payment_method=method, jitter_ms=(0, 0))
+            with tempfile.TemporaryDirectory() as tmp:
+                result = Sprint(transport, cfg, CoordCache(Path(tmp) / 'coords.json'))._handle_order(transport.snapshot(), 1)
+            self.assertEqual(taps, [], method)
+            self.assertEqual(result.status, 'order_ready')
+
+    def test_payment_method_option_validation_and_wechat_cashier_page(self):
+        self.assertEqual(validate_damai_options({})['payment_method'], 'keep')
+        self.assertEqual(damai_config_from_options({'payment_method': 'wechat'}).payment_method, 'wechat')
+        with self.assertRaises(ValueError):
+            validate_damai_options({'payment_method': 'cash'})
+        self.assertEqual(pages.detect('com.tencent.mm/.plugin.wallet_index.ui.OrderHandlerUI', None), Page.PAY)
 
     def _quick_sprint_transport(self, live_xml):
         taps: list[tuple[int, int]] = []

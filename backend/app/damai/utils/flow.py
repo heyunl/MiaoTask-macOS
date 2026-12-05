@@ -18,8 +18,16 @@ from typing import Callable
 
 from backend.app.damai.utils import calibrate, pages, targets
 from backend.app.damai.utils.adb_io import DamaiTransport
-from backend.app.damai.utils.config import DamaiConfig
-from backend.app.damai.utils.hierarchy import ViewerItem, has_quick_order_button, seat_entry_boxes, split_rows, viewer_checkboxes
+from backend.app.damai.utils.config import PAYMENT_METHODS, DamaiConfig
+from backend.app.damai.utils.hierarchy import (
+    PaymentOption,
+    ViewerItem,
+    has_quick_order_button,
+    payment_options,
+    seat_entry_boxes,
+    split_rows,
+    viewer_checkboxes,
+)
 from backend.app.damai.utils.locators import CachedLocator, CoordCache, NativeLocator, Point, Snapshot
 from backend.app.damai.utils.locators.native import pick_row
 from backend.app.damai.utils.pages import PAGE_LABELS, Page
@@ -267,6 +275,35 @@ class Sprint:
         unchecked = [it for it in items if not it.checked]
         return unchecked[:needed]
 
+    def _payment_state(self, snap: Snapshot) -> tuple[Snapshot, PaymentOption | None]:
+        option = next((o for o in payment_options(snap.root, snap.image) if o.method == self.cfg.payment_method), None)
+        if option is not None and option.checked is None and snap.image is None:
+            snap = self.transport.snapshot(need_image=True)
+            option = next((o for o in payment_options(snap.root, snap.image) if o.method == self.cfg.payment_method), None)
+        return snap, option
+
+    def _select_payment(self, snap: Snapshot) -> Snapshot:
+        """Pick the configured payment radio on the order page; never touches the cashier itself."""
+        if self.cfg.payment_method == 'keep':
+            return snap
+        label = PAYMENT_METHODS[self.cfg.payment_method]
+        snap, option = self._payment_state(snap)
+        if option is None:
+            self.log('WARNING', f'订单页未找到支付方式「{label}」，保持页面当前支付方式')
+            return snap
+        if option.checked:
+            self.log('INFO', f'支付方式已是「{label}」')
+            return snap
+        self.log('INFO', f'选择支付方式「{label}」 {option.box.center}')
+        self.transport.tap(option.box.center, jitter_ms=self.cfg.jitter_ms)
+        self.transport.wait(0.2)
+        snap, option = self._payment_state(self.transport.snapshot(need_image=False))
+        if option is not None and option.checked:
+            self.log('INFO', f'已核验支付方式为「{label}」')
+        else:
+            self.log('WARNING', f'未能核验支付方式已切换为「{label}」，提交后请在收银台确认')
+        return snap
+
     def _handle_order(self, snap: Snapshot, attempt: int) -> SprintResult | None:
         items = viewer_checkboxes(snap.root)
         to_tap = self._select_target_viewers(items)
@@ -280,6 +317,10 @@ class Sprint:
             if now_page == Page.VERIFY:
                 self._handle_verify()
                 return None
+
+        snap = self._select_payment(snap)
+        if pages.detect(snap.activity, snap.root) != Page.ORDER:
+            return None
 
         if not self.cfg.submit_order:
             self.log('INFO', '已到达订单确认页并完成观演人核验（当前未开启「自动提交订单」，请手动点击立即提交）')
@@ -297,7 +338,7 @@ class Sprint:
         self.transport.tap(submit_pt, jitter_ms=self.cfg.jitter_ms)
         next_page, _ = self._wait_leave(Page.ORDER, timeout_s=self.cfg.page_timeout_s)
         if next_page == Page.PAY:
-            self.log('INFO', '订单已提交并进入支付收银台，停止自动操作，请在手机完成支付')
+            self.log('INFO', '订单已提交并进入支付收银台，停止自动操作，请在手机完成支付（支付密码与指纹始终由本人操作）')
             return SprintResult(
                 status='submitted',
                 page=Page.PAY,
