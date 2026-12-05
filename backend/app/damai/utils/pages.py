@@ -42,6 +42,18 @@ PAGE_LABELS: dict[Page, str] = {
 VERIFY_WORDS = ('完成验证', '拖动滑块', '向右滑动', '操作过于频繁', '请按住滑块', '安全验证')
 VERIFY_RESOURCE_HINTS = ('baxia', 'nocaptcha', 'puzzle-captcha', 'nc_1_')
 PAY_WORDS = ('支付宝付款', '确认付款', '付款详情', '请输入支付密码')
+ORDER_READY_WORDS = ('立即提交', '提交订单', '确认并支付', '支付方式', '实名观演人', '配送方式', '联系方式')
+
+
+def order_ready(root: ET.Element | None) -> bool:
+    """DmOrderActivity 内容异步渲染；出现任一可操作区块文本才算就绪，骨架屏不算。"""
+    if root is None:
+        return False
+    for el in root.iter():
+        txt = (el.attrib.get('text') or el.attrib.get('content-desc') or '').strip()
+        if txt and any(w in txt for w in ORDER_READY_WORDS):
+            return True
+    return False
 
 
 def detect(activity: str, root: ET.Element | None) -> Page:

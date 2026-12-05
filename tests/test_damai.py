@@ -168,6 +168,15 @@ def order_pay_xml(alipay_checked: bool, wechat_checked: bool) -> str:
         '    <node text="立即提交"', 1)
 
 
+ORDER_SKELETON_XML = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node bounds="[0,0][1080,2340]" class="android.widget.FrameLayout">
+    <node bounds="[420,110][660,180]" class="android.widget.TextView" text="确认购买" />
+    <node bounds="[500,1100][580,1180]" class="android.widget.ProgressBar" />
+  </node>
+</hierarchy>
+"""
+
 VERIFY_XML = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
 <hierarchy rotation="0">
   <node bounds="[0,0][1080,2400]" class="android.widget.FrameLayout">
@@ -518,6 +527,49 @@ class DamaiCoreTests(unittest.TestCase):
             result = sprint._handle_order(transport.snapshot(), 1)
         self.assertEqual(taps, [(540, 1520), (843, 2214)])
         self.assertEqual((result.status, result.page), ('submitted', Page.PAY))
+
+    def test_order_skeleton_page_waits_for_render_then_submits(self):
+        # DmOrderActivity 焦点先于内容渲染：骨架屏阶段有界等待，就绪后正常勾选观演人并提交
+        state = {'xmls': [ORDER_SKELETON_XML, ORDER_SKELETON_XML, ORDER_XML],
+                 'activity': 'cn.damai/.ultron.view.activity.DmOrderActivity'}
+        taps: list[tuple[int, int]] = []
+
+        def fake_snap(need_image=False):
+            xml = state['xmls'].pop(0) if len(state['xmls']) > 1 else state['xmls'][0]
+            return make_snap(xml, state['activity'])
+
+        def fake_tap(pt, jitter_ms=(0, 0)):
+            taps.append(pt)
+            if pt == (843, 2214):
+                state['activity'] = 'cn.damai/cn.damai.h5pay.H5PayActivity'
+                state['xmls'] = ['<hierarchy><node bounds="[0,0][1080,2340]" /></hierarchy>']
+
+        transport = Mock(spec=DamaiTransport)
+        transport.snapshot.side_effect = fake_snap
+        transport.tap.side_effect = fake_tap
+        transport.wait.side_effect = lambda s: None
+        transport.check.side_effect = lambda: None
+        cfg = DamaiConfig(viewer_count=2, submit_order=True, payment_method='keep',
+                          jitter_ms=(0, 0), page_timeout_s=2.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            result = Sprint(transport, cfg, CoordCache(Path(tmp) / 'coords.json'))._handle_order(fake_snap(), 1)
+        self.assertEqual(taps, [(990, 1010), (843, 2214)])
+        self.assertEqual((result.status, result.page), ('submitted', Page.PAY))
+
+    def test_order_skeleton_persistent_bounded_then_needs_attention(self):
+        # 内容始终不渲染：等待与重试都有界，不挂死，最终提示人工处理
+        state = {'activity': 'cn.damai/.ultron.view.activity.DmOrderActivity'}
+        transport = Mock(spec=DamaiTransport)
+        transport.snapshot.side_effect = lambda need_image=False: make_snap(ORDER_SKELETON_XML, state['activity'])
+        transport.tap.side_effect = lambda pt, jitter_ms=(0, 0): None
+        transport.wait.side_effect = lambda s: None
+        transport.check.side_effect = lambda: None
+        cfg = DamaiConfig(viewer_count=1, submit_order=True, payment_method='keep',
+                          jitter_ms=(0, 0), page_timeout_s=0.5)
+        with tempfile.TemporaryDirectory() as tmp:
+            sprint = Sprint(transport, cfg, CoordCache(Path(tmp) / 'coords.json'))
+            with self.assertRaisesRegex(Exception, '立即提交'):
+                sprint._handle_order(transport.snapshot(), 1)
 
     def test_order_keeps_payment_when_already_selected_or_set_to_keep(self):
         for method in ('alipay', 'keep'):

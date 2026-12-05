@@ -304,7 +304,22 @@ class Sprint:
             self.log('WARNING', f'未能核验支付方式已切换为「{label}」，提交后请在收银台确认')
         return snap
 
+    def _wait_order_ready(self, snap: Snapshot) -> Snapshot:
+        """订单页内容异步渲染：在限时内轮询到可操作区块出现，避免在骨架屏上定位。"""
+        deadline = time.monotonic() + self.cfg.page_timeout_s
+        while not pages.order_ready(snap.root):
+            if time.monotonic() >= deadline or pages.detect(snap.activity, snap.root) != Page.ORDER:
+                break
+            self.transport.wait(0.2)
+            snap = self.transport.snapshot(need_image=False)
+        if not pages.order_ready(snap.root):
+            self.log('WARNING', '订单确认页内容未在限时内渲染完成，按当前快照继续尝试定位')
+        return snap
+
     def _handle_order(self, snap: Snapshot, attempt: int) -> SprintResult | None:
+        snap = self._wait_order_ready(snap)
+        if pages.detect(snap.activity, snap.root) != Page.ORDER:
+            return None
         items = viewer_checkboxes(snap.root)
         to_tap = self._select_target_viewers(items)
         for viewer in to_tap:
@@ -331,7 +346,15 @@ class Sprint:
                 message='已到达订单确认页并核验观演人；未开启自动提交订单，请在手机确认提交',
             )
 
+        # 渲染或快照竞态下定位可能暂时失败：在页面超时预算内有界重试，而非一次失败即停机。
         submit_pt = self._point_for('submit', snap)
+        deadline = time.monotonic() + self.cfg.page_timeout_s
+        while submit_pt is None and time.monotonic() < deadline:
+            self.transport.wait(0.2)
+            snap = self.transport.snapshot(need_image=False)
+            if pages.detect(snap.activity, snap.root) != Page.ORDER:
+                return None
+            submit_pt = self._point_for('submit', snap)
         if submit_pt is None:
             raise NeedsAttention('已到达订单确认页，但未定位到「立即提交」按钮，请在手机手动点击提交', kind='manual')
         self.log('INFO', f'点击订单页「立即提交」 {submit_pt}')
