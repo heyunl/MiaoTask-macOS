@@ -629,6 +629,108 @@ class DamaiCoreTests(unittest.TestCase):
             sprint._step_sku(make_snap(SKU_SEAT_ONLY_XML, 'cn.damai/.NcovSkuActivity'), attempt=2)
         self.assertEqual(taps, [(791, 810), (781, 2210)])
 
+    def test_burst_chain_fires_cached_coordinates_and_reaches_pay(self):
+        state = {'xml': DETAIL_XML, 'activity': 'cn.damai/.ProjectDetailActivity'}
+        taps: list[tuple[int, int]] = []
+        bursts: list[list[tuple[int, int]]] = []
+
+        def fake_tap(pt, jitter_ms=(0, 0)):
+            taps.append(pt)
+            if pt == (843, 2214):
+                state['xml'] = '<hierarchy><node bounds="[0,0][1080,2400]" /></hierarchy>'
+                state['activity'] = 'cn.damai/com.alipay.sdk.app.H5PayActivity'
+
+        def fake_burst(pts, gap_ms=0):
+            bursts.append(list(pts))
+            state['xml'] = ORDER_XML
+            state['activity'] = 'cn.damai/.ultron.view.activity.DmOrderActivity'
+
+        transport = Mock(spec=DamaiTransport)
+        transport.snapshot.side_effect = lambda need_image=False: make_snap(state['xml'], state['activity'])
+        transport.tap.side_effect = fake_tap
+        transport.tap_burst.side_effect = fake_burst
+        transport.wait.side_effect = lambda s: None
+        transport.check.side_effect = lambda: None
+
+        cfg = DamaiConfig(
+            session=Choice('05-02'), price=Choice('580'), order_mode='quick_order',
+            viewer_count=2, submit_order=True, jitter_ms=(0, 0),
+            burst_clicks=True, burst_sheet_ms=450, burst_order_ms=900,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = CoordCache(Path(tmp) / 'coords.json')
+            tmap = targets.build(cfg)
+            for name, pt in [
+                ('buy_bar', (745, 2209)), ('session', (791, 490)), ('price', (791, 810)),
+                ('confirm', (299, 2210)), ('submit', (843, 2214)),
+            ]:
+                cache.set(name, pt, source='single', target=tmap[name], screen_size=(1080, 2400))
+            result = Sprint(transport, cfg, cache).run()
+            self.assertEqual(result.status, 'submitted')
+            self.assertEqual(result.page, Page.PAY)
+
+        # buy_bar 单发 → 同页三连点一条命令 → 订单页观演人 + 立即提交
+        self.assertEqual(taps, [(745, 2209), (990, 1010), (843, 2214)])
+        self.assertEqual(bursts, [[(791, 490), (791, 810), (299, 2210)]])
+
+    def test_burst_chain_falls_back_to_normal_flow_without_cached_coords(self):
+        state = {'xml': DETAIL_XML, 'activity': 'cn.damai/.ProjectDetailActivity'}
+        taps: list[tuple[int, int]] = []
+        logs: list[tuple[str, str]] = []
+
+        def fake_tap(pt, jitter_ms=(0, 0)):
+            taps.append(pt)
+            if pt == (745, 2209):
+                state['xml'] = SKU_EXPANDED_LIVE_XML
+                state['activity'] = 'cn.damai/.NcovSkuActivity'
+            elif pt == (299, 2210):
+                state['xml'] = ORDER_XML
+                state['activity'] = 'cn.damai/.ultron.view.activity.DmOrderActivity'
+            elif pt == (843, 2214):
+                state['xml'] = '<hierarchy><node bounds="[0,0][1080,2400]" /></hierarchy>'
+                state['activity'] = 'cn.damai/com.alipay.sdk.app.H5PayActivity'
+
+        transport = Mock(spec=DamaiTransport)
+        transport.snapshot.side_effect = lambda need_image=False: make_snap(state['xml'], state['activity'])
+        transport.tap.side_effect = fake_tap
+        transport.wait.side_effect = lambda s: None
+        transport.check.side_effect = lambda: None
+
+        cfg = DamaiConfig(
+            session=Choice('05-02'), price=Choice('580'), order_mode='quick_order',
+            viewer_count=2, submit_order=True, jitter_ms=(0, 0), burst_clicks=True,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            sprint = Sprint(transport, cfg, CoordCache(Path(tmp) / 'coords.json'),
+                            log_fn=lambda level, msg: logs.append((level, msg)))
+            result = sprint.run()
+            self.assertEqual(result.status, 'submitted')
+            transport.tap_burst.assert_not_called()
+
+        self.assertTrue(any('缺少缓存坐标' in msg for level, msg in logs if level == 'WARNING'))
+        # SKU 页已是展开态（目标场次已选中），回退路径只点票档与下单
+        self.assertEqual(
+            taps,
+            [(745, 2209), (791, 810), (299, 2210), (990, 1010), (843, 2214)],
+        )
+
+    def test_transport_tap_burst_batches_same_page_taps_in_one_adb_shell(self):
+        calls = []
+
+        def fake_adb(args, timeout=6.0, binary_output=False):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, stdout='', stderr='')
+
+        dev = Mock()
+        dev.serial = 'SYNTHETICUSB01'
+        dev.raw = None
+        transport = DamaiTransport(dev, adb_runner=fake_adb)
+        transport.tap_burst([(791, 490), (791, 810), (299, 2210)])
+        self.assertEqual(
+            calls,
+            [('shell', 'input tap 791 490 ; input tap 791 810 ; input tap 299 2210')],
+        )
+
     def test_server_clock_prefers_taobao_timestamp_and_falls_back_to_damai(self):
         calls: list[str] = []
 

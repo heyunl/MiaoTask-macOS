@@ -30,6 +30,9 @@ DEFAULT_ACTIVITY_OPTIONS: dict[str, object] = {
     'verify_wait_s': 90.0,
     'auto_select_session_on_calibrate': True,
     'coord_profile': '',
+    'burst_clicks': False,
+    'burst_sheet_ms': 450,
+    'burst_order_ms': 900,
     'llm_enabled': False,
     'llm_base_url': '',
     'llm_model': 'claude-sonnet-4-6',
@@ -78,6 +81,9 @@ class DamaiConfig:
     verify_wait_s: float = 90.0
     auto_select_session_on_calibrate: bool = True
     coord_profile: str = ''
+    burst_clicks: bool = False
+    burst_sheet_ms: int = 450
+    burst_order_ms: int = 900
     llm: LlmConfig = field(default_factory=LlmConfig)
     ocr: OcrConfig = field(default_factory=OcrConfig)
 
@@ -191,6 +197,7 @@ def validate_damai_options(raw: dict | None) -> dict[str, object]:
         ('submit_order', '自动提交订单'),
         ('auto_resume_verify', '滑块验证后自动恢复'),
         ('auto_select_session_on_calibrate', '校准时自动点选场次展开票档'),
+        ('burst_clicks', '开售连点模式'),
         ('llm_enabled', '启用视觉大模型校准'),
     ):
         if not isinstance(merged.get(bool_key), bool):
@@ -211,6 +218,9 @@ def validate_damai_options(raw: dict | None) -> dict[str, object]:
     coord_profile = str(merged.get('coord_profile') or '').strip()
     if coord_profile and coord_profile != 'empty' and not re.fullmatch(r'profile-\d{1,6}', coord_profile):
         raise ValueError('坐标档案只能是「使用当前设备缓存」「坐标为空」或已保存的坐标档案')
+
+    burst_sheet_ms = _bounded_int(merged.get('burst_sheet_ms', 450), '详情页到票档页等待 (ms)', 0, 5000)
+    burst_order_ms = _bounded_int(merged.get('burst_order_ms', 900), '下单到订单页等待 (ms)', 0, 10000)
 
     llm_base_url = str(merged.get('llm_base_url') or '').strip()
     if len(llm_base_url) > 300 or (llm_base_url and not re.match(r'^https?://', llm_base_url, re.I)):
@@ -245,6 +255,9 @@ def validate_damai_options(raw: dict | None) -> dict[str, object]:
         'verify_wait_s': verify_wait_s,
         'auto_select_session_on_calibrate': bool(merged['auto_select_session_on_calibrate']),
         'coord_profile': coord_profile,
+        'burst_clicks': bool(merged['burst_clicks']),
+        'burst_sheet_ms': burst_sheet_ms,
+        'burst_order_ms': burst_order_ms,
         'llm_enabled': bool(merged['llm_enabled']),
         'llm_base_url': llm_base_url.rstrip('/'),
         'llm_model': llm_model,
@@ -281,6 +294,9 @@ def damai_config_from_options(
         verify_wait_s=float(cleaned['verify_wait_s']),
         auto_select_session_on_calibrate=bool(cleaned['auto_select_session_on_calibrate']),
         coord_profile=str(cleaned['coord_profile']),
+        burst_clicks=bool(cleaned['burst_clicks']),
+        burst_sheet_ms=int(cleaned['burst_sheet_ms']),
+        burst_order_ms=int(cleaned['burst_order_ms']),
         llm=LlmConfig(
             enabled=llm_enabled,
             base_url=resolved_url,

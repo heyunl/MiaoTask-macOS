@@ -69,6 +69,7 @@
             </div>
             <div class="damai-switches">
               <label class="damai-switch"><input type="checkbox" id="damai-submit-order"><span>到达订单确认页后自动点击「立即提交」<small>默认关闭便于演练核验；开启后先选好上方支付方式再自动提交订单，到支付宝或微信收银台立即停止，绝不触碰支付密码</small></span></label>
+              <label class="damai-switch"><input type="checkbox" id="damai-burst-clicks"><span>开售触发后按已缓存坐标快速连点（详情→场次→票档→下单一条链）<small>跳过中途页面识别，同页三连点由一条命令发出约 10ms 间隔；需先在两个页面分别校准坐标，缺缓存自动回退逐页识别；仅建议定时开售场景使用</small></span></label>
             </div>
             <details class="damai-advanced">
               <summary>防风控节奏、滑块恢复与多模态视觉辅助设置</summary>
@@ -80,6 +81,8 @@
                 <label>多源坐标一致容差 / px<input type="number" id="damai-agree-tolerance" min="5" max="200" step="1" value="45"></label>
                 <label>Vision OCR 最低置信度<input type="number" id="damai-ocr-min-conf" min="0.05" max="0.95" step="0.05" value="0.3"></label>
                 <label>滑块最长等待 / 秒<input type="number" id="damai-verify-wait" min="5" max="300" step="5" value="90"></label>
+                <label>连点·票档页展开等待 / ms<input type="number" id="damai-burst-sheet-ms" min="0" max="5000" step="50" value="450"></label>
+                <label>连点·订单页加载等待 / ms<input type="number" id="damai-burst-order-ms" min="0" max="10000" step="50" value="900"></label>
               </div>
               <div class="damai-switches">
                 <label class="damai-switch"><input type="checkbox" id="damai-auto-select-session" checked><span>校准场次票档页时，若未展开票档自动点击目标场次并继续校准</span></label>

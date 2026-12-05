@@ -304,6 +304,38 @@ class Sprint:
             self.log('WARNING', f'未能核验支付方式已切换为「{label}」，提交后请在收银台确认')
         return snap
 
+    def _burst_chain(self, snap: Snapshot, attempt: int) -> tuple[bool, SprintResult | None]:
+        """开售连点：全部使用已缓存坐标，不经中途识别直接发出详情→场次→票档→下单→提交链路。
+
+        返回 (是否已发出连点, 结果)。缺缓存坐标或未就绪时返回 (False, None) 回退常规逐页识别。
+        """
+        pts = {
+            name: self.cache.get(name, target=target, width=snap.width, height=snap.height)
+            for name, target in self.targets.items()
+        }
+        needed = ('buy_bar', 'session', 'price', 'confirm')
+        missing = [n for n in needed if pts[n] is None]
+        if missing:
+            self.log('WARNING', f'连点模式缺少缓存坐标 [{"、".join(missing)}]，回退常规逐页识别（可先校准并保存坐标档案）')
+            return False, None
+        self.log('INFO', f'连点触发：购票栏 {pts["buy_bar"]}，等待 {self.cfg.burst_sheet_ms}ms 展开票档页')
+        self.transport.tap(pts['buy_bar'], jitter_ms=(0, 0))
+        self.transport.wait(self.cfg.burst_sheet_ms / 1000.0)
+        self.log('INFO', f'同页连点：场次 {pts["session"]} → 票档 {pts["price"]} → 下单 {pts["confirm"]}')
+        self.transport.tap_burst([pts['session'], pts['price'], pts['confirm']])
+        self.log('INFO', f'等待 {self.cfg.burst_order_ms}ms 进入订单页')
+        self.transport.wait(self.cfg.burst_order_ms / 1000.0)
+
+        snap = self.transport.snapshot(need_image=False)
+        page = pages.detect(snap.activity, snap.root)
+        if page == Page.VERIFY:
+            self._handle_verify()
+            return True, None
+        if page == Page.ORDER:
+            return True, self._handle_order(snap, attempt)
+        self.log('WARNING', f'连点后当前页面为 {PAGE_LABELS.get(page, page.value)}，回退常规逐页处理')
+        return True, None
+
     def _wait_order_ready(self, snap: Snapshot) -> Snapshot:
         """订单页内容异步渲染：在限时内轮询到可操作区块出现，避免在骨架屏上定位。"""
         deadline = time.monotonic() + self.cfg.page_timeout_s
@@ -424,6 +456,12 @@ class Sprint:
                 continue
 
             if page == Page.DETAIL:
+                if self.cfg.burst_clicks:
+                    fired, done = self._burst_chain(snap, attempt)
+                    if done is not None:
+                        return done
+                    if fired:
+                        continue
                 pt = self._point_for('buy_bar', snap)
                 if pt is None:
                     self.log('WARNING', f'第 {attempt} 轮：详情页未定位到底部购票按钮')

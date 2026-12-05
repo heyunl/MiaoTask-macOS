@@ -77,6 +77,9 @@
       verify_wait_s: Number($('damai-verify-wait').value || 90),
       auto_select_session_on_calibrate: Boolean($('damai-auto-select-session').checked),
       coord_profile: $('damai-coord-profile').value || '',
+      burst_clicks: Boolean($('damai-burst-clicks').checked),
+      burst_sheet_ms: Number($('damai-burst-sheet-ms').value || 450),
+      burst_order_ms: Number($('damai-burst-order-ms').value || 900),
       llm_enabled: Boolean($('damai-llm-enabled').checked),
       llm_base_url: String($('damai-llm-base-url').value || '').trim(),
       llm_model: String($('damai-llm-model').value || 'claude-sonnet-4-6').trim(),
@@ -145,6 +148,9 @@
     $('damai-auto-resume-verify').checked = opts.auto_resume_verify !== false;
     $('damai-verify-wait').value = opts.verify_wait_s ?? 90;
     $('damai-auto-select-session').checked = opts.auto_select_session_on_calibrate !== false;
+    $('damai-burst-clicks').checked = Boolean(opts.burst_clicks);
+    $('damai-burst-sheet-ms').value = opts.burst_sheet_ms ?? 450;
+    $('damai-burst-order-ms').value = opts.burst_order_ms ?? 900;
     desiredProfile = opts.coord_profile ?? '';
     const profileSel = $('damai-coord-profile');
     profileSel.value = desiredProfile;
@@ -519,6 +525,7 @@
       'damai-auto-resume-verify', 'damai-verify-wait', 'damai-auto-select-session',
       'damai-llm-enabled', 'damai-llm-base-url', 'damai-llm-model', 'damai-llm-api-key',
       'damai-ocr-min-conf', 'damai-coord-profile',
+      'damai-burst-clicks', 'damai-burst-sheet-ms', 'damai-burst-order-ms',
     ]) {
       $(id).disabled = busy;
     }
@@ -539,6 +546,7 @@
     'damai-auto-resume-verify', 'damai-verify-wait', 'damai-auto-select-session',
     'damai-llm-enabled', 'damai-llm-base-url', 'damai-llm-model', 'damai-llm-api-key',
     'damai-ocr-min-conf', 'damai-coord-profile',
+    'damai-burst-clicks', 'damai-burst-sheet-ms', 'damai-burst-order-ms',
   ]) {
     $(id).addEventListener('input', () => { dirty = true; });
     $(id).addEventListener('change', () => { dirty = true; });

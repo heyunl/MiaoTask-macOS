@@ -125,6 +125,28 @@ class DamaiTransport:
             if delay_s > 0:
                 self.wait(delay_s)
 
+    def tap_burst(self, pts: list[Point], *, gap_ms: int = 0) -> None:
+        """Send several cached-coordinate taps through ONE adb shell call (same-page chains only)."""
+        self.check()
+        if not pts:
+            return
+        for _ in pts:
+            self.governor.throttle(now_fn=time.monotonic, wait_fn=self.wait)
+        sep = f' ; sleep {gap_ms / 1000:.3f} ; ' if gap_ms > 0 else ' ; '
+        joined = sep.join(f'input tap {int(p[0])} {int(p[1])}' for p in pts)
+        last_err: Exception | None = None
+        for attempt in range(2):
+            try:
+                self.run_adb('shell', joined, timeout=6.0)
+                last_err = None
+                break
+            except Exception as exc:
+                last_err = exc
+                if attempt == 0:
+                    self.wait(0.08)
+        if last_err is not None:
+            raise RuntimeError(f'ADB 连点 {pts} 失败：{last_err}') from last_err
+
     def current_activity(self) -> str:
         self.check()
         try:
