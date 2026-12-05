@@ -34,6 +34,7 @@ ID_VIEWER_NAME = 'cn.damai:id/text_name'
 ID_SEAT_CONTAINER = 'cn.damai:id/seat_view_container'
 ID_SEAT_CONFIRM = 'cn.damai:id/seat_confirm_order'
 
+BUY_BAR_LABELS = ('立即预订', '立即购买', '选座购买', '选座购票', '预约抢票', '即将开抢', '缺货登记')
 SOLD_OUT_WORDS = ('缺货登记', '无票', '已售罄', '售罄', '暂不可售')
 PRICE_WORDS = ('元', '票', '看台', '内场', 'VIP', '套票', '单日', '双日', '早鸟', '正价', '学生')
 
