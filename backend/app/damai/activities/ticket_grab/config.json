@@ -32,6 +32,7 @@
     "auto_resume_verify": true,
     "verify_wait_s": 90.0,
     "auto_select_session_on_calibrate": true,
+    "coord_profile": "",
     "llm_enabled": false,
     "llm_base_url": "",
     "llm_model": "claude-sonnet-4-6",

@@ -29,6 +29,7 @@ DEFAULT_ACTIVITY_OPTIONS: dict[str, object] = {
     'auto_resume_verify': True,
     'verify_wait_s': 90.0,
     'auto_select_session_on_calibrate': True,
+    'coord_profile': '',
     'llm_enabled': False,
     'llm_base_url': '',
     'llm_model': 'claude-sonnet-4-6',
@@ -76,6 +77,7 @@ class DamaiConfig:
     auto_resume_verify: bool = True
     verify_wait_s: float = 90.0
     auto_select_session_on_calibrate: bool = True
+    coord_profile: str = ''
     llm: LlmConfig = field(default_factory=LlmConfig)
     ocr: OcrConfig = field(default_factory=OcrConfig)
 
@@ -206,6 +208,10 @@ def validate_damai_options(raw: dict | None) -> dict[str, object]:
     llm_timeout_s = _bounded_float(merged.get('llm_timeout_s', 15.0), '视觉模型超时 (秒)', 2.0, 60.0)
     ocr_min_conf = _bounded_float(merged.get('ocr_min_conf', 0.3), 'Vision OCR 置信度阈值', 0.05, 0.95)
 
+    coord_profile = str(merged.get('coord_profile') or '').strip()
+    if coord_profile and coord_profile != 'empty' and not re.fullmatch(r'profile-\d{1,6}', coord_profile):
+        raise ValueError('坐标档案只能是「使用当前设备缓存」「坐标为空」或已保存的坐标档案')
+
     llm_base_url = str(merged.get('llm_base_url') or '').strip()
     if len(llm_base_url) > 300 or (llm_base_url and not re.match(r'^https?://', llm_base_url, re.I)):
         raise ValueError('视觉模型接口地址必须以 http:// 或 https:// 开头（或留空）')
@@ -238,6 +244,7 @@ def validate_damai_options(raw: dict | None) -> dict[str, object]:
         'auto_resume_verify': bool(merged['auto_resume_verify']),
         'verify_wait_s': verify_wait_s,
         'auto_select_session_on_calibrate': bool(merged['auto_select_session_on_calibrate']),
+        'coord_profile': coord_profile,
         'llm_enabled': bool(merged['llm_enabled']),
         'llm_base_url': llm_base_url.rstrip('/'),
         'llm_model': llm_model,
@@ -273,6 +280,7 @@ def damai_config_from_options(
         auto_resume_verify=bool(cleaned['auto_resume_verify']),
         verify_wait_s=float(cleaned['verify_wait_s']),
         auto_select_session_on_calibrate=bool(cleaned['auto_select_session_on_calibrate']),
+        coord_profile=str(cleaned['coord_profile']),
         llm=LlmConfig(
             enabled=llm_enabled,
             base_url=resolved_url,

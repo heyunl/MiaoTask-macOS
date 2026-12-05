@@ -6,7 +6,7 @@ import logging
 import os
 
 from backend.app.damai.manifest import APP
-from backend.app.damai.utils import calibrate, clock, pages, targets
+from backend.app.damai.utils import calibrate, clock, pages, profiles, targets
 from backend.app.damai.utils.adb_io import DamaiTransport
 from backend.app.damai.utils.config import DamaiConfig, damai_config_from_options, validate_damai_options
 from backend.app.damai.utils.flow import Sprint
@@ -26,7 +26,7 @@ CLOCK_RESYNC_BEFORE_MS = 30_000
 
 class DamaiTicketActivity(Activity):
     application = APP.profile
-    offline_actions = frozenset({'clear_cache', 'models'})
+    offline_actions = frozenset({'clear_cache', 'models', 'delete_profile'})
 
     @staticmethod
     def default_config():
@@ -48,6 +48,7 @@ class DamaiTicketActivity(Activity):
             'damai': True,
             'cache_file': cache.path.name,
             'has_llm_key': has_key,
+            'coord_profiles': profiles.list_profiles(),
             'targets': [
                 dict(
                     cache.entry_info(target),
@@ -94,6 +95,18 @@ class DamaiTicketActivity(Activity):
 
     def _cache(self) -> CoordCache:
         return CoordCache(cache_path_for_device(self.device))
+
+    def _apply_coord_profile(self, cfg: DamaiConfig, cache: CoordCache) -> None:
+        """Apply the configured coordinate source before a sprint: empty, imported profile, or current cache."""
+        if cfg.coord_profile == 'empty':
+            cache.clear()
+            self._log('INFO', '坐标方案为「坐标为空」，已清空当前设备缓存坐标，执行时全部实时识别')
+            return
+        if cfg.coord_profile:
+            entries = profiles.load_profile(cfg.coord_profile)
+            count = cache.load_entries(entries)
+            cache.save()
+            self._log('INFO', f'已从坐标档案 {cfg.coord_profile} 导入 {count} 个目标坐标到当前设备')
 
     def _transport(self) -> DamaiTransport:
         return DamaiTransport(self.device, self.control, on_image=self.reader.on_image)
@@ -225,6 +238,26 @@ class DamaiTicketActivity(Activity):
             self._log('INFO', '已清空当前设备的大麦坐标缓存')
             return {'last_calibration': None, 'message': '已清空当前设备的大麦坐标缓存'}
 
+        if action_name == 'save_profile':
+            meta = profiles.save_profile(self.device, self._cache())
+            self._log('INFO', f'已保存当前设备坐标为「{meta["label"]}」（{meta["target_count"]} 个目标）')
+            return {'profile': meta, 'message': f'已保存为「{meta["label"]}」，可在坐标档案中选择导入或执行时自动使用'}
+
+        if action_name == 'import_profile':
+            profile_id = str((params or {}).get('id') or '')
+            entries = profiles.load_profile(profile_id)
+            cache = self._cache()
+            count = cache.load_entries(entries)
+            cache.save()
+            self._log('INFO', f'已从坐标档案 {profile_id} 导入 {count} 个目标坐标到当前设备')
+            return {'message': f'已导入坐标档案 {profile_id}（{count} 个目标坐标）'}
+
+        if action_name == 'delete_profile':
+            profile_id = str((params or {}).get('id') or '')
+            profiles.delete_profile(profile_id)
+            self._log('INFO', f'已删除坐标档案 {profile_id}')
+            return {'message': f'已删除坐标档案 {profile_id}'}
+
         if action_name == 'models':
             opts = self.config.get('activity_options') or {}
             base_url = str(opts.get('llm_base_url') or os.environ.get('ANTHROPIC_BASE_URL', '')).strip()
@@ -271,6 +304,7 @@ class DamaiTicketActivity(Activity):
                 self._ensure_foreground_if_needed(auto_open)
                 cfg = self._damai_config()
                 cache = self._cache()
+                self._apply_coord_profile(cfg, cache)
                 transport = self._transport()
                 sprint = Sprint(transport, cfg, cache, emit=self.emit, log_fn=self._log)
 

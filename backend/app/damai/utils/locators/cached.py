@@ -39,19 +39,30 @@ class CoordCache:
             raw = json.loads(self.path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
             return
-        if not isinstance(raw, dict):
-            return
-        for key, val in raw.items():
-            if (isinstance(val, list) and len(val) == 2
-                    and all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in val)):
-                self._entries[str(key)] = {'point': [int(val[0]), int(val[1])]}
-            elif isinstance(val, dict):
-                pt = val.get('point')
-                if (isinstance(pt, list) and len(pt) == 2
-                        and all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in pt)):
-                    entry = dict(val)
-                    entry['point'] = [int(pt[0]), int(pt[1])]
-                    self._entries[str(key)] = entry
+        self.load_entries(raw)
+
+    def entries(self) -> dict[str, dict[str, object]]:
+        """Deep-enough copy of stored records for profile snapshots."""
+        return {key: dict(val) for key, val in self._entries.items()}
+
+    def load_entries(self, raw) -> int:
+        """Replace cached records with imported entries in the file's accepted formats."""
+        imported: dict[str, dict[str, object]] = {}
+        if isinstance(raw, dict):
+            for key, val in raw.items():
+                if (isinstance(val, list) and len(val) == 2
+                        and all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in val)):
+                    imported[str(key)] = {'point': [int(val[0]), int(val[1])]}
+                elif isinstance(val, dict):
+                    pt = val.get('point')
+                    if (isinstance(pt, list) and len(pt) == 2
+                            and all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in pt)):
+                        entry = dict(val)
+                        entry['point'] = [int(pt[0]), int(pt[1])]
+                        imported[str(key)] = entry
+        self._entries.clear()
+        self._entries.update(imported)
+        return len(imported)
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

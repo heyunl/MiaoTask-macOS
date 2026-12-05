@@ -305,6 +305,51 @@ class DamaiCoreTests(unittest.TestCase):
             self.assertIsNone(reloaded.get('price', target=t1580, width=1080, height=2400))
             self.assertTrue(reloaded.entry_info(t1580)['stale'])
 
+    def test_coord_profiles_save_list_import_delete_and_option_validation(self):
+        from backend.app.damai.utils import profiles
+
+        self.assertEqual(validate_damai_options({})['coord_profile'], '')
+        self.assertEqual(validate_damai_options({'coord_profile': 'empty'})['coord_profile'], 'empty')
+        self.assertEqual(validate_damai_options({'coord_profile': 'profile-3'})['coord_profile'], 'profile-3')
+        self.assertEqual(damai_config_from_options({'coord_profile': 'empty'}).coord_profile, 'empty')
+        with self.assertRaisesRegex(ValueError, '坐标档案'):
+            validate_damai_options({'coord_profile': '../etc'})
+        with self.assertRaisesRegex(ValueError, '未知的大麦抢票配置项'):
+            validate_damai_options({'coords_file': 'x'})
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'MIAO_DATA_DIR': tmp}):
+            t_price = targets.build(DamaiConfig())['price']
+            device_a = Mock(identity_serial='SYNTH-USBA', serial='SYNTH-USBA', model='Pixel A', device_model='')
+            cache_a = CoordCache(Path(tmp) / 'coords_a.json')
+            cache_a.set('price', (491, 1229), source='single', target=t_price, screen_size=(1080, 2400))
+            with self.assertRaisesRegex(ValueError, '为空'):
+                profiles.save_profile(device_a, CoordCache(Path(tmp) / 'empty.json'))
+
+            meta1 = profiles.save_profile(device_a, cache_a)
+            self.assertEqual(meta1['id'], 'profile-1')
+            self.assertEqual(meta1['device_serial'], 'SYNTH-USBA')
+            self.assertEqual(meta1['target_count'], 1)
+            device_b = Mock(identity_serial='SYNTH-USBB', serial='SYNTH-USBB', model='Pixel B', device_model='')
+            cache_b = CoordCache(Path(tmp) / 'coords_b.json')
+            cache_b.set('price', (100, 200), source='single', target=t_price, screen_size=(1080, 2400))
+            meta2 = profiles.save_profile(device_b, cache_b)
+            self.assertEqual(meta2['id'], 'profile-2')
+
+            listing = profiles.list_profiles()
+            self.assertEqual([p['id'] for p in listing], ['profile-1', 'profile-2'])
+            self.assertEqual(listing[0]['label'], '设备坐标信息-1')
+
+            imported = CoordCache(Path(tmp) / 'coords_c.json')
+            self.assertEqual(imported.load_entries(profiles.load_profile('profile-1')), 1)
+            self.assertEqual(imported.get('price', target=t_price, width=1080, height=2400), (491, 1229))
+
+            with self.assertRaisesRegex(ValueError, '无效'):
+                profiles.load_profile('profile-1/escape')
+            with self.assertRaisesRegex(ValueError, '不存在'):
+                profiles.load_profile('profile-99')
+            profiles.delete_profile('profile-2')
+            self.assertEqual([p['id'] for p in profiles.list_profiles()], ['profile-1'])
+
     def test_step_by_step_live_sku_calibration_taps_session_to_reveal_prices(self):
         img = Image.new('RGB', (1080, 2400), (255, 255, 255))
         taps: list[tuple[int, int]] = []

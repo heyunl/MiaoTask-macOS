@@ -20,6 +20,8 @@
   let coordSignature = '';
   let inspectSignature = '';
   let modelsSignature = '';
+  let profilesSignature = '';
+  let desiredProfile = '';
 
   const notify = message => window.dispatchEvent(new CustomEvent('miaotask:error', {detail: message}));
   const pollNow = () => window.dispatchEvent(new Event('miaotask:poll-now'));
@@ -74,6 +76,7 @@
       auto_resume_verify: Boolean($('damai-auto-resume-verify').checked),
       verify_wait_s: Number($('damai-verify-wait').value || 90),
       auto_select_session_on_calibrate: Boolean($('damai-auto-select-session').checked),
+      coord_profile: $('damai-coord-profile').value || '',
       llm_enabled: Boolean($('damai-llm-enabled').checked),
       llm_base_url: String($('damai-llm-base-url').value || '').trim(),
       llm_model: String($('damai-llm-model').value || 'claude-sonnet-4-6').trim(),
@@ -142,6 +145,10 @@
     $('damai-auto-resume-verify').checked = opts.auto_resume_verify !== false;
     $('damai-verify-wait').value = opts.verify_wait_s ?? 90;
     $('damai-auto-select-session').checked = opts.auto_select_session_on_calibrate !== false;
+    desiredProfile = opts.coord_profile ?? '';
+    const profileSel = $('damai-coord-profile');
+    profileSel.value = desiredProfile;
+    if (profileSel.value !== desiredProfile) profileSel.value = '';
     $('damai-llm-enabled').checked = Boolean(opts.llm_enabled);
     $('damai-llm-base-url').value = opts.llm_base_url ?? '';
     $('damai-llm-model').value = opts.llm_model || 'claude-sonnet-4-6';
@@ -220,6 +227,22 @@
           token,
           device,
           payload: {app: 'damai', activity: 'ticket_grab', name: 'clear_cache'},
+        });
+      } else if (['save_profile', 'import_profile', 'delete_profile'].includes(kind)) {
+        const profileId = $('damai-coord-profile').value;
+        const params = kind === 'save_profile' ? {} : {id: profileId};
+        if (kind !== 'save_profile' && !/^profile-\d+$/.test(profileId)) {
+          notify('请先在下拉框中选择一个已保存的坐标档案');
+          return;
+        }
+        if (kind === 'delete_profile' && !window.confirm(`确定删除坐标档案 ${profileId}？设备缓存不受影响`)) {
+          return;
+        }
+        await MiaoAPI.request('/api/activity_action', {
+          method: 'POST',
+          token,
+          device,
+          payload: {app: 'damai', activity: 'ticket_grab', name: kind, params},
         });
       } else if (kind === 'models') {
         await MiaoAPI.request('/api/activity_action', {
@@ -380,6 +403,38 @@
     }
   }
 
+  function updateProfileButtons() {
+    const isProfile = /^profile-\d+$/.test($('damai-coord-profile').value || '');
+    $('damai-profile-import').hidden = !isProfile;
+    $('damai-profile-delete').hidden = !isProfile;
+  }
+
+  function renderProfiles(actState) {
+    const profiles = actState?.coord_profiles || [];
+    const sig = JSON.stringify(profiles);
+    const sel = $('damai-coord-profile');
+    if (sig !== profilesSignature) {
+      profilesSignature = sig;
+      const current = sel.value || desiredProfile;
+      sel.replaceChildren();
+      const currentOpt = el('option', '', '当前设备缓存坐标（默认）');
+      currentOpt.value = '';
+      sel.append(currentOpt);
+      const emptyOpt = el('option', '', '坐标为空 · 每次实时识别');
+      emptyOpt.value = 'empty';
+      sel.append(emptyOpt);
+      for (const p of profiles) {
+        const dev = [p.device_model, p.device_serial].filter(Boolean).join(' · ');
+        const opt = el('option', '', `${p.label}${dev ? '（' + dev + '）' : ''} · ${p.target_count} 坐标`);
+        opt.value = p.id;
+        sel.append(opt);
+      }
+      sel.value = current;
+      if (sel.value !== current) sel.value = '';
+    }
+    updateProfileButtons();
+  }
+
   function renderModels(actState) {
     const models = actState?.models || [];
     const sig = JSON.stringify(models);
@@ -449,6 +504,9 @@
     $('damai-llm-models-btn').disabled = busy;
     $('damai-clear-key').hidden = !hasKey;
     $('damai-clear-key').disabled = busy;
+    $('damai-profile-save').disabled = busy || !connected;
+    $('damai-profile-import').disabled = busy || !connected;
+    $('damai-profile-delete').disabled = busy;
     $('damai-llm-api-key').placeholder = hasKey
       ? '本机已加密保存 API Key（留空沿用，输入新值覆盖）'
       : '输入 Anthropic 兼容 API Key（仅存本机 secrets.json）';
@@ -460,7 +518,7 @@
       'damai-max-attempts', 'damai-page-timeout', 'damai-agree-tolerance',
       'damai-auto-resume-verify', 'damai-verify-wait', 'damai-auto-select-session',
       'damai-llm-enabled', 'damai-llm-base-url', 'damai-llm-model', 'damai-llm-api-key',
-      'damai-ocr-min-conf',
+      'damai-ocr-min-conf', 'damai-coord-profile',
     ]) {
       $(id).disabled = busy;
     }
@@ -470,6 +528,7 @@
     renderCoords(actState);
     renderInspection(actState);
     renderModels(actState);
+    renderProfiles(actState);
   }
 
   for (const id of [
@@ -479,7 +538,7 @@
     'damai-max-attempts', 'damai-page-timeout', 'damai-agree-tolerance',
     'damai-auto-resume-verify', 'damai-verify-wait', 'damai-auto-select-session',
     'damai-llm-enabled', 'damai-llm-base-url', 'damai-llm-model', 'damai-llm-api-key',
-    'damai-ocr-min-conf',
+    'damai-ocr-min-conf', 'damai-coord-profile',
   ]) {
     $(id).addEventListener('input', () => { dirty = true; });
     $(id).addEventListener('change', () => { dirty = true; });
@@ -489,6 +548,10 @@
   $('damai-inspect').addEventListener('click', () => runDamaiRequest('inspect'));
   $('damai-calibrate').addEventListener('click', () => runDamaiRequest('calibrate'));
   $('damai-clear-cache').addEventListener('click', () => runDamaiRequest('clear_cache'));
+  $('damai-coord-profile').addEventListener('change', updateProfileButtons);
+  $('damai-profile-save').addEventListener('click', () => runDamaiRequest('save_profile'));
+  $('damai-profile-import').addEventListener('click', () => runDamaiRequest('import_profile'));
+  $('damai-profile-delete').addEventListener('click', () => runDamaiRequest('delete_profile'));
   $('damai-llm-models-btn').addEventListener('click', () => runDamaiRequest('models'));
   if (typeof setInterval === 'function') setInterval(renderCountdown, 100);
   $('damai-clear-key').addEventListener('click', () => {
@@ -508,6 +571,7 @@
     clearStoredKeyRequested = false;
     coordSignature = '';
     inspectSignature = '';
+    profilesSignature = '';
     $('damai-llm-api-key').value = '';
     renderControls();
   });
