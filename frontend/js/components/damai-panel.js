@@ -14,6 +14,7 @@
   let viewApp = '';
   let workspace = '';
   let dirty = false;
+  let paymentSupported = true;
   let clearStoredKeyRequested = false;
   let actionPending = false;
   let coordSignature = '';
@@ -63,6 +64,8 @@
       viewer_count: Number($('damai-viewer-count').value || 0),
       viewer_names: parseViewerNames($('damai-viewer-names').value),
       submit_order: Boolean($('damai-submit-order').checked),
+      ...(paymentSupported || $('damai-payment-method').value !== 'keep'
+        ? { payment_method: $('damai-payment-method').value || 'keep' } : {}),
       jitter_min_ms: Number($('damai-jitter-min').value || 0),
       jitter_max_ms: Number($('damai-jitter-max').value || 0),
       max_attempts: Number($('damai-max-attempts').value || 40),
@@ -119,6 +122,7 @@
 
   function applyOptions(opts) {
     if (!opts || typeof opts !== 'object') return;
+    paymentSupported = Object.prototype.hasOwnProperty.call(opts, 'payment_method');
     $('damai-session-text').value = opts.session_text ?? '';
     $('damai-session-index').value = opts.session_index === null || opts.session_index === undefined ? '' : String(opts.session_index);
     $('damai-price-text').value = opts.price_text ?? '';
@@ -129,6 +133,7 @@
     $('damai-viewer-count').value = opts.viewer_count ?? 1;
     $('damai-viewer-names').value = Array.isArray(opts.viewer_names) ? opts.viewer_names.join('；') : '';
     $('damai-submit-order').checked = Boolean(opts.submit_order);
+    $('damai-payment-method').value = opts.payment_method || 'keep';
     $('damai-jitter-min').value = opts.jitter_min_ms ?? 120;
     $('damai-jitter-max').value = opts.jitter_max_ms ?? 280;
     $('damai-max-attempts').value = opts.max_attempts ?? 40;
@@ -451,7 +456,7 @@
     for (const id of [
       'damai-session-text', 'damai-session-index', 'damai-price-text', 'damai-price-index',
       'damai-sell-time', 'damai-lead-ms', 'damai-order-mode', 'damai-viewer-count',
-      'damai-viewer-names', 'damai-submit-order', 'damai-jitter-min', 'damai-jitter-max',
+      'damai-viewer-names', 'damai-submit-order', 'damai-payment-method', 'damai-jitter-min', 'damai-jitter-max',
       'damai-max-attempts', 'damai-page-timeout', 'damai-agree-tolerance',
       'damai-auto-resume-verify', 'damai-verify-wait', 'damai-auto-select-session',
       'damai-llm-enabled', 'damai-llm-base-url', 'damai-llm-model', 'damai-llm-api-key',
@@ -470,7 +475,7 @@
   for (const id of [
     'damai-session-text', 'damai-session-index', 'damai-price-text', 'damai-price-index',
     'damai-sell-time', 'damai-lead-ms', 'damai-order-mode', 'damai-viewer-count',
-    'damai-viewer-names', 'damai-submit-order', 'damai-jitter-min', 'damai-jitter-max',
+    'damai-viewer-names', 'damai-submit-order', 'damai-payment-method', 'damai-jitter-min', 'damai-jitter-max',
     'damai-max-attempts', 'damai-page-timeout', 'damai-agree-tolerance',
     'damai-auto-resume-verify', 'damai-verify-wait', 'damai-auto-select-session',
     'damai-llm-enabled', 'damai-llm-base-url', 'damai-llm-model', 'damai-llm-api-key',
