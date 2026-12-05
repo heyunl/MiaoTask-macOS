@@ -14,6 +14,7 @@
   let viewApp = '';
   let workspace = '';
   let dirty = false;
+  let paymentSupported = false;
   let clearStoredKeyRequested = false;
   let actionPending = false;
   let coordSignature = '';
@@ -63,7 +64,8 @@
       viewer_count: Number($('damai-viewer-count').value || 0),
       viewer_names: parseViewerNames($('damai-viewer-names').value),
       submit_order: Boolean($('damai-submit-order').checked),
-      payment_method: $('damai-payment-method').value || 'keep',
+      ...(paymentSupported || $('damai-payment-method').value !== 'keep'
+        ? { payment_method: $('damai-payment-method').value || 'keep' } : {}),
       jitter_min_ms: Number($('damai-jitter-min').value || 0),
       jitter_max_ms: Number($('damai-jitter-max').value || 0),
       max_attempts: Number($('damai-max-attempts').value || 40),
@@ -120,6 +122,7 @@
 
   function applyOptions(opts) {
     if (!opts || typeof opts !== 'object') return;
+    paymentSupported = Object.prototype.hasOwnProperty.call(opts, 'payment_method');
     $('damai-session-text').value = opts.session_text ?? '';
     $('damai-session-index').value = opts.session_index === null || opts.session_index === undefined ? '' : String(opts.session_index);
     $('damai-price-text').value = opts.price_text ?? '';
