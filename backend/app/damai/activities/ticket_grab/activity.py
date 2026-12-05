@@ -305,8 +305,9 @@ class DamaiTicketActivity(Activity):
                             f'进入定时等待：目标开售 {target_dt:%Y-%m-%d %H:%M:%S}（提前 {cfg.lead_ms}ms 触发）',
                         )
 
-                        def tick(rem):
+                        def tick(_rem):
                             now_server = clock.time.time() * 1000.0 + offset_ms
+                            rem = (fire_ms - now_server) / 1000.0
                             self.emit(
                                 phase='countdown',
                                 current_task=f'等待开售 {target_dt:%H:%M:%S}',
