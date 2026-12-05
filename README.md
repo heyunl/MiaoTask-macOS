@@ -47,6 +47,19 @@
 2. **源码启动**：克隆仓库后双击 `start.command`（或在终端执行 `./start.command`），脚本会自动检查 Apple Silicon 架构、创建 `.venv`、安装依赖并启动本地控制台（若系统尚未安装 `adb`，可执行 `brew install android-platform-tools`）。
 3. 浏览器打开本地控制台，可在 **活动中心** 安装或更新活动，再通过下方步骤连接 USB 设备，勾选本设备的活动并点击 **开始自动执行**。初次可在「任务设置」把本轮上限设为 2 次。活动源码单独保存在程序旁的 `activities/apps/`，可从活动中心直接在访达（Finder）中打开。
 
+```
+macOS 源码启动
+brew install android-platform-tools   # 安装 adb，已装过可跳过
+git clone https://github.com/heyunl/MiaoTask-macOS.git
+cd MiaoTask-macOS
+python3 --version                    # 多半显示 3.9.x
+brew install python@3.12
+/opt/homebrew/bin/python3.12 -m venv .venv
+./.venv/bin/python --version         # 应显示 3.12.x
+./.venv/bin/python -m pip install -r requirements.txt
+./start.command
+```
+
 ### macOS ADB USB 连接
 
 1. 手机保持解锁，在系统设置中开启「开发者选项 → USB 调试」（部分机型需同时开启「USB 调试（安全设置）」以允许模拟点击），通过支持数据传输的 USB 线连接 Mac。
