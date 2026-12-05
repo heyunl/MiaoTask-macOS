@@ -54,9 +54,11 @@ def _fetch_json(url: str, timeout_s: float) -> dict:
         return json.loads(resp.read().decode('utf-8', errors='replace'))
 
 
-def _sample(url: str, samples: int, timeout_s: float, fetch) -> list[tuple[float, float]]:
+def _sample(url: str, samples: int, timeout_s: float, fetch, check) -> list[tuple[float, float]]:
     measured: list[tuple[float, float]] = []
     for _ in range(max(1, samples)):
+        if check is not None:
+            check()
         t0 = time.time() * 1000
         try:
             payload = fetch(url, timeout_s)
@@ -79,11 +81,15 @@ def sync_server_clock(
     *,
     sources: tuple[str, ...] = TS_SOURCES,
     fetch: Callable[[str, float], dict] | None = None,
+    check: Callable[[], None] | None = None,
 ) -> ClockSync:
-    """Sync with the first reachable `mtop.common.getTimestamp` source using median low-RTT samples."""
+    """Sync with the first reachable `mtop.common.getTimestamp` source using median low-RTT samples.
+
+    `check` (e.g. `RunControl.check`) runs before every request so a stop interrupts sampling.
+    """
     fetch = fetch or _fetch_json
     for url in sources:
-        measured = _sample(url, samples, timeout_s, fetch)
+        measured = _sample(url, samples, timeout_s, fetch, check)
         if not measured:
             continue
         measured.sort(key=lambda item: item[0])

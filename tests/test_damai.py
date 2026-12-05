@@ -46,6 +46,7 @@ from backend.app.damai.utils.locators import (
 )
 from backend.app.damai.utils.pages import Page
 from backend.core.device.instances import AppInstance
+from backend.core.errors import Stopped
 from backend.core.device.ocr import OCRResult
 from backend.core.execution.run_control import RunControl
 from backend.core.registry import default_registry
@@ -485,6 +486,13 @@ class DamaiCoreTests(unittest.TestCase):
         self.assertEqual(sync.source, 'mtop.damai.cn')
         self.assertEqual(sync.samples, 2)
         self.assertAlmostEqual(sync.offset_ms, -800, delta=200)
+
+        stop = RunControl()
+        stop.stop()
+        calls.clear()
+        with self.assertRaises(Stopped):
+            clock.sync_server_clock(samples=3, fetch=fetch_ok, check=stop.check)
+        self.assertEqual(calls, [])
 
         with self.assertRaisesRegex(RuntimeError, 'api.m.taobao.com / mtop.damai.cn'):
             clock.sync_server_clock(samples=1, fetch=lambda url, timeout_s: (_ for _ in ()).throw(OSError('offline')))

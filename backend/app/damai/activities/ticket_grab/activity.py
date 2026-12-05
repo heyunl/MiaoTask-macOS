@@ -16,6 +16,7 @@ from backend.app.damai.utils.pages import PAGE_LABELS, Page
 from backend.app.damai.utils.targets import TARGET_LABELS
 from backend.core.config.loader import load_config
 from backend.core.execution.activity import Activity
+from backend.core.errors import Stopped
 from backend.core.models import Task
 from backend.core.storage.preferences import has_activity_secret, read_activity_secret
 
@@ -61,7 +62,9 @@ class DamaiTicketActivity(Activity):
 
     def _sync_clock(self, previous: clock.ClockSync | None) -> tuple[float, clock.ClockSync | None]:
         try:
-            sync = clock.sync_server_clock()
+            sync = clock.sync_server_clock(check=self.control.check)
+        except Stopped:
+            raise
         except Exception as exc:
             if previous is not None:
                 self._log('WARNING', f'大麦时间接口二次校准失败（{exc}），沿用上次偏差 {previous.offset_ms:+.1f}ms')
@@ -231,7 +234,7 @@ class DamaiTicketActivity(Activity):
             return {'models': models, 'message': f'已获取 {len(models)} 个可用视觉模型'}
 
         if action_name == 'server_time':
-            sync = clock.sync_server_clock()
+            sync = clock.sync_server_clock(check=self.control.check)
             message = (
                 f'大麦服务器时间 {clock.format_ms(sync.server_ms)}（{sync.source}，'
                 f'与本机相差 {sync.offset_ms:+.0f}ms，RTT {sync.rtt_ms:.0f}ms）'
